@@ -1,0 +1,47 @@
+{
+  "summary": "First full E2E run of Talmtijd (backend pytest 18/18 + Playwright UI across all 5 master tabs + live /display client). All requested flows work: role setup + NL/EN toggle, PIN login (wrong PIN error, pad keys, backspace/clear), all timer commands, presets/custom time, clock never negative (0:03 -> AFGELOPEN, display 0:00 red data-phase=end), display auto-registration + online status, master/display sync within ~1s, warn phase at <=15s, rename/profile assign (JURY title)/blackout switch/identify overlay/delete, profiles edit+live preview+save+duplicate+default+delete, Stream Deck models (6/15/32 keys)/pages/key editor persist after reload, settings save, presets add/reorder/delete reflected on control page, PIN change & back to 1234, API key regenerate, backup download/restore, /api/docs, 401 without auth, X-API-Key works. One real bug found and fixed (display status telemetry never sent).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/displays/{id}", "issue": "The deleted display's websocket stays open in hub.displays and the client ignores the {type:'removed'} message (Display.jsx doesn't handle it). The display keeps showing the clock, and on its next reconnect or reload ws_display re-inserts it as a new 'Scherm NN'. Verified: the row comes back after the display reloads. Suggest: close the ws on the server after sending 'removed', and on the client handle 'removed' (e.g. show a 'removed' screen or stop reconnecting)."},
+      {"endpoint": "POST /api/auth/login", "issue": "No rate limiting or lockout on a 4-digit PIN, so it can be brute-forced. Sessions never expire, and sessions are never cleaned up when the PIN changes."},
+      {"endpoint": "PATCH /api/displays/{id}", "issue": "profile_id is not checked against existing profiles (falls back to atleet silently)."},
+      {"endpoint": "errors", "issue": "Backend error 'detail' strings are English only (e.g. a toast reads 'Current PIN incorrect' while the UI is in NL). Map them to i18n keys on the frontend."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Display.jsx status telemetry", "issue": "FIXED by testing agent. The useEffect with deps [sock] (a new object every render) reset the 3s status interval on every re-render (the display re-renders at least every 500ms-1s). As a result 'status' messages were never sent, and latency, sync accuracy and uptime always showed '–' in the Schermen table. Changed deps to [sock.send, sock.rttRef, sock.accRef]. Now shows ±26 ms.", "selector": "[data-testid^=display-sync-]", "priority": "HIGH"},
+      {"component": "Control SideStatus", "issue": "An online display without a sync_accuracy_ms value shows a green dot but the text 'Offline' (the ternary falls back to t('offline')). It should show t('online') when d.online.", "selector": "[data-testid^=control-display-]", "priority": "LOW"},
+      {"component": "Stream Deck editor", "issue": "The status_displays key renders literally 'N/M' in the editor preview instead of the current online/total count.", "selector": "[data-testid=deck-key-13]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Stream Deck key editor", "issues": ["The action and long-press selects show raw action ids (start, none, select, adjust…) and are not translated to NL/EN labels."]},
+      {"screen": "Profiles", "issues": ["The alignment select uses the glyphs ◧ ▣ ◨ with no text label, which is hard to understand."]},
+      {"screen": "Schermen table", "issues": ["18 columns force horizontal scroll even at 1920px. Name, ID and Status can scroll out of view; consider making the first column sticky."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_talmtijd_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Handle display deletion properly: server closes the ws after 'removed'; client handles 'removed' so a deleted display does not silently re-register",
+    "Control SideStatus: show 'Online' (not 'Offline') for online displays without sync metrics",
+    "Stream Deck editor: render the real online/total for status_displays keys instead of 'N/M'; translate action option labels",
+    "Optional hardening: PIN brute-force throttling, session expiry, validate profile_id on PATCH display, localise backend error messages",
+    "Settings General form: useEffect(() => setF(settings), [settings]) wipes unsaved general-form edits whenever presets change or the API key is regenerated. Consider merging only the changed keys."
+  ],
+  "critical_code_review_comments": [
+    "useSyncSocket returns a new object every render, so never use `sock` itself as an effect dependency (this was the root cause of the telemetry bug)",
+    "Profiles.jsx: the useEffect on [profiles, selId] resets the draft whenever profiles reload, so unsaved edits are lost if another action reloads the profiles",
+    "POST /api/restore deletes all profiles and then inserts without validating the profile shape (missing 'id' would create orphan profiles)",
+    "Display websocket is unauthenticated by design. Anyone on the network can register displays. This is acceptable for a LAN setup but worth documenting"
+  ],
+  "updated_files": ["/app/frontend/src/pages/Display.jsx (status-interval effect deps fix)", "/app/frontend/src/pages/master/Settings.jsx (added data-testid settings-preset-up-{s}/settings-preset-down-{s})", "/app/backend/tests/test_talmtijd_api.py (new)"],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "~95% (all requested flows pass; minor UI issues listed)"},
+  "test_credentials": "PIN 1234 from /app/memory/test_credentials.md. It was changed to 5678 during the tests and restored to 1234 (verified).",
+  "seed_data_creation": "None left behind. Test displays (D-HIVT0P, D-EFR75R, D-89LM62, TEST_ ids) and profiles (TEST_Prof, TEST_Prof (2)) were deleted by id. Settings name/event/presets/default profile and the Stream Deck layouts were restored. The API key was regenerated (as requested) and is now a new value. Timer left at stopped 1:00. Pre-existing display D-KZUNLQ 'Scherm 01' was left untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=<url> pytest /app/backend/tests/test_talmtijd_api.py (module-level funcs, one xdist worker, shared global timer). It uses python websockets to register a display. Display clients store tt_client in localStorage; opening /display in a new context creates a new display, so delete it afterwards. Sync-loss modes were not tested (would need to block the WS).",
+  "rca of the issue": "Display telemetry missing: Display.jsx useEffect(..., [sock]). useSyncSocket returns a fresh object literal each render, and the 20Hz tick forces a re-render at least every 500ms, so the 3000ms setInterval was cleared before it could fire. Mitigation applied: depend on the stable sock.send callback and refs."
+}

@@ -395,11 +395,20 @@ async def info():
             "event_name": s["event_name"], "language": s["language"], "version": VERSION, "server_ts": now_ms()}
 
 
+login_fails = {"count": 0, "locked_until": 0.0}
+
+
 @api.post("/auth/login", tags=["auth"])
 async def login(body: LoginIn):
     s = settings_cache
+    if time.time() < login_fails["locked_until"]:
+        raise HTTPException(429, "Too many attempts")
     if not secrets.compare_digest(hash_pin(body.pin, s["pin_salt"]), s["pin_hash"]):
+        login_fails["count"] += 1
+        if login_fails["count"] >= 5:
+            login_fails.update(count=0, locked_until=time.time() + 30)
         raise HTTPException(401, "Invalid PIN")
+    login_fails["count"] = 0
     token = secrets.token_urlsafe(32)
     await db.sessions.insert_one({"token": token, "created_at": iso_now()})
     return {"token": token}
@@ -445,7 +454,7 @@ async def update_settings(body: SettingsIn, _=Depends(require_auth)):
 
 
 @api.post("/settings/pin", tags=["settings"])
-async def change_pin(body: PinChangeIn, _=Depends(require_auth)):
+async def change_pin(body: PinChangeIn, _=Depends(require_auth), authorization: Optional[str] = Header(None)):
     s = settings_cache
     if not secrets.compare_digest(hash_pin(body.current_pin, s["pin_salt"]), s["pin_hash"]):
         raise HTTPException(400, "Current PIN incorrect")
@@ -453,6 +462,8 @@ async def change_pin(body: PinChangeIn, _=Depends(require_auth)):
         raise HTTPException(400, "PIN must be digits")
     salt = secrets.token_hex(8)
     await save_settings({"pin_salt": salt, "pin_hash": hash_pin(body.new_pin, salt)})
+    current = authorization[7:] if authorization and authorization.lower().startswith("bearer ") else ""
+    await db.sessions.delete_many({"token": {"$ne": current}})  # sign out other sessions
     return {"ok": True}
 
 
@@ -506,6 +517,8 @@ async def get_displays(_=Depends(require_auth)):
 @api.patch("/displays/{did}", tags=["displays"])
 async def patch_display(did: str, body: DisplayPatch, _=Depends(require_auth)):
     upd = body.model_dump(exclude_unset=True)
+    if upd.get("profile_id") and not await db.profiles.find_one({"id": upd["profile_id"]}):
+        raise HTTPException(400, "Unknown profile")
     res = await db.displays.update_one({"id": did}, {"$set": upd})
     if not res.matched_count:
         raise HTTPException(404, "Display not found")
@@ -520,7 +533,10 @@ async def delete_display(did: str, _=Depends(require_auth)):
     hub.live.pop(did, None)
     ws = hub.displays.get(did)
     if ws:
+        hub.displays.pop(did, None)
         await hub.send(ws, {"type": "removed"})
+        with suppress(Exception):
+            await ws.close()
     await refresh_display_total()
     return {"ok": True}
 

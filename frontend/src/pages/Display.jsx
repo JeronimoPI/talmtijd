@@ -48,6 +48,7 @@ export default function Display() {
   const [client] = useState(() => ensureClient(params));
   const [config, setConfig] = useState(null);
   const [wrongMaster, setWrongMaster] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [identifyUntil, setIdentifyUntil] = useState(0);
   const [, force] = useState(0);
   const stateRef = useRef(null);
@@ -65,6 +66,7 @@ export default function Display() {
       setWrongMaster(false);
       setConfig(m);
     }
+    if (m.type === "removed") setRemoved(true);
     if (m.type === "action") {
       if (m.action === "identify") setIdentifyUntil(Date.now() + 8000);
       if (m.action === "refresh" || m.action === "restart") window.location.reload();
@@ -77,7 +79,7 @@ export default function Display() {
     user_agent: navigator.userAgent.slice(0, 160), connection_type: navigator.connection?.effectiveType || navigator.connection?.type || "",
   }), [client.name, params]);
 
-  const sock = useSyncSocket({ url: wsUrl(client.master_url, `/api/ws/display?display_id=${client.display_id}`), onMessage, hello });
+  const sock = useSyncSocket({ url: wsUrl(client.master_url, `/api/ws/display?display_id=${client.display_id}`), onMessage, hello, enabled: !removed });
 
   useEffect(() => {
     const st = setInterval(() => sock.send({
@@ -86,7 +88,7 @@ export default function Display() {
       orientation: window.innerWidth >= window.innerHeight ? "landscape" : "portrait",
     }), 3000);
     return () => clearInterval(st);
-  }, [sock]);
+  }, [sock.send, sock.rttRef, sock.accRef]);
 
   // 20 Hz tick; re-render only when visible output changes
   useEffect(() => {
@@ -156,6 +158,7 @@ export default function Display() {
         />
       )}
       {!config && !wrongMaster && <Overlay testId="display-connecting" title={t("connecting")} sub={client.master_url} tone="yellow" full />}
+      {removed && <Overlay testId="display-removed" title={t("removedScreen")} sub={t("removedSub")} tone="yellow" full />}
       {wrongMaster && <Overlay testId="display-wrong-master" title={t("wrongMaster")} sub={t("wrongMasterSub")} full />}
       {identifyUntil > now && <IdentifyScreen name={d.name || client.name || client.display_id} id={client.display_id} />}
       <div className="absolute top-0 left-0 w-16 h-16" onClick={cornerTap} data-testid="display-setup-corner" />

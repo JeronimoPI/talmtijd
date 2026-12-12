@@ -52,6 +52,13 @@ const D = {
     backup: "Back-up en herstel", download: "Back-up downloaden", restore: "Herstellen uit bestand", restored: "Hersteld",
     device: "Dit apparaat", changeRole: "Rol wijzigen", masterId: "Master-ID",
     disclaimer: "Tijden en waarschuwingen zijn vrij instelbaar en niet automatisch conform officiële wedstrijdreglementen.",
+    alLeft: "Links", alCenter: "Midden", alRight: "Rechts",
+    removedScreen: "Scherm verwijderd", removedSub: "Verwijderd in Schermbeheer. Herlaad om opnieuw aan te melden.",
+    tooMany: "Te veel pogingen, probeer later opnieuw",
+    act_none: "Geen", act_toggle: "Start / pauze", act_start: "Start", act_pause: "Pauze", act_resume: "Hervatten", act_stop: "Stop",
+    act_reset: "Reset", act_restart: "Herstart", act_select: "Tijd kiezen (s)", act_adjust: "Tijd erbij/eraf (s)", act_blackout: "Zwart scherm",
+    act_show: "Scherm tonen", act_blackout_toggle: "Zwart aan/uit", act_timer_display: "Toon resterende tijd", act_status_displays: "Status schermen",
+    act_page_next: "Volgende pagina", act_page_prev: "Vorige pagina", act_page_goto: "Naar pagina (#)",
   },
   en: {
     tagline: "Enabling athletics worldwide", product: "Countdown for technical events",
@@ -104,6 +111,13 @@ const D = {
     backup: "Backup and restore", download: "Download backup", restore: "Restore from file", restored: "Restored",
     device: "This device", changeRole: "Change role", masterId: "Master ID",
     disclaimer: "Times and warnings are freely configurable and not automatically compliant with official competition rules.",
+    alLeft: "Left", alCenter: "Centre", alRight: "Right",
+    removedScreen: "Display removed", removedSub: "Removed in Displays. Reload to register again.",
+    tooMany: "Too many attempts, try again later",
+    act_none: "None", act_toggle: "Start / pause", act_start: "Start", act_pause: "Pause", act_resume: "Resume", act_stop: "Stop",
+    act_reset: "Reset", act_restart: "Restart", act_select: "Select time (s)", act_adjust: "Add/remove time (s)", act_blackout: "Blackout",
+    act_show: "Show display", act_blackout_toggle: "Blackout on/off", act_timer_display: "Show remaining time", act_status_displays: "Display status",
+    act_page_next: "Next page", act_page_prev: "Previous page", act_page_goto: "Go to page (#)",
   },
 };
 

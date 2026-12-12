@@ -84,7 +84,7 @@ const Editor = ({ p, set }) => {
           <Field label={t("font")}><Select testId="profile-font-select" value={p.font_family} onChange={(v) => set("font_family", v)} options={Object.keys(FONT_STACKS).map((f) => [f, f])} /></Field>
           <Field label={t("weight")}><Select testId="profile-weight-select" value={p.font_weight} onChange={num("font_weight")} options={[[400, "400"], [700, "700"], [900, "900"]]} /></Field>
           <Field label={t("format")}><Select testId="profile-format-select" value={p.format} onChange={(v) => set("format", v)} options={[["mss", "M:SS"], ["mmss", "MM:SS"], ["ss", "SS"], ["auto", "M:SS / SS < 1 min"]]} /></Field>
-          <Field label={t("align")}><Select testId="profile-align-select" value={p.align} onChange={(v) => set("align", v)} options={[["left", "◧"], ["center", "▣"], ["right", "◨"]]} /></Field>
+          <Field label={t("align")}><Select testId="profile-align-select" value={p.align} onChange={(v) => set("align", v)} options={[["left", t("alLeft")], ["center", t("alCenter")], ["right", t("alRight")]]} /></Field>
           <Field label={`${t("size")}: ${p.font_size_pct}`}><Slider value={[p.font_size_pct]} min={30} max={130} step={1} onValueChange={([v]) => set("font_size_pct", v)} /></Field>
           <Field label={`${t("margin")}: ${p.margin_pct}`}><Slider value={[p.margin_pct]} min={0} max={20} step={1} onValueChange={([v]) => set("margin_pct", v)} /></Field>
           <Field label={t("orientation")}><Select testId="profile-orientation-select" value={p.orientation} onChange={(v) => set("orientation", v)} options={[["landscape", t("landscape")], ["portrait", t("portrait")]]} /></Field>

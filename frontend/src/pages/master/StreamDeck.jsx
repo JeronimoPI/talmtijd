@@ -14,8 +14,9 @@ const NEEDS_VALUE = ["select", "adjust", "page_goto"];
 const blankKey = () => ({ action: "none", value: null, label: "", icon: "", bg: "#0B1528", fg: "#FFFFFF", long_action: "none", long_value: null });
 
 const KeyFace = ({ k, selected, onClick, idx }) => {
+  const { displays } = useMaster();
   const Icon = ICONS[k.icon];
-  const dyn = k.action === "timer_display" ? "1:00" : k.action === "status_displays" ? "n/m" : "";
+  const dyn = k.action === "timer_display" ? "1:00" : k.action === "status_displays" ? `${displays.filter((d) => d.online).length}/${displays.length}` : "";
   return (
     <button data-testid={`deck-key-${idx}`} onClick={onClick}
       className={`aspect-square rounded-xl flex flex-col items-center justify-center gap-1 p-1 text-[11px] font-black uppercase transition-transform duration-150 hover:scale-[1.04] ${selected ? "ring-4 ring-[#FF5E1A] ring-offset-2 ring-offset-[#0B1528]" : ""}`}
@@ -29,7 +30,7 @@ const KeyFace = ({ k, selected, onClick, idx }) => {
 const KeyEditor = ({ k, onChange }) => {
   const { t } = useI18n();
   const set = (f, v) => onChange({ ...k, [f]: v });
-  const actOpts = ACTIONS.map((a) => [a, a]);
+  const actOpts = ACTIONS.map((a) => [a, t(`act_${a}`)]);
   return (
     <div className="space-y-4" data-testid="deck-key-editor">
       <div className="grid sm:grid-cols-2 gap-4">

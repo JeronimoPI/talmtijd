@@ -62,13 +62,13 @@ export default function Displays() {
           <table className="w-full text-sm" data-testid="displays-table">
             <thead>
               <tr className="text-left">
-                {cols.map((c) => <th key={c} className="tt-eyebrow px-3 py-3 whitespace-nowrap border-b border-[#E2E8F0]">{t(c)}</th>)}
+                {cols.map((c, i) => <th key={c} className={`tt-eyebrow px-3 py-3 whitespace-nowrap border-b border-[#E2E8F0] ${i === 0 ? "sticky left-0 bg-white z-10" : ""}`}>{t(c)}</th>)}
               </tr>
             </thead>
             <tbody>
               {displays.map((d) => (
                 <tr key={d.id} className="border-b border-[#E2E8F0] last:border-0 hover:bg-[#F4F6F9]" data-testid={`display-row-${d.id}`}>
-                  <td className="px-3 py-2"><NameCell d={d} onSave={(b) => patch(d.id, b)} /></td>
+                  <td className="px-3 py-2 sticky left-0 bg-white z-10 shadow-[2px_0_0_#E2E8F0]"><NameCell d={d} onSave={(b) => patch(d.id, b)} /></td>
                   <td className="px-3 py-2 font-mono text-xs">{d.id}</td>
                   <td className="px-3 py-2">
                     <span data-testid={`display-status-${d.id}`} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase ${d.online ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>

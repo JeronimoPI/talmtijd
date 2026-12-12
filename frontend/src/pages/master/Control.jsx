@@ -120,7 +120,7 @@ const SideStatus = () => {
             <li key={d.id} className="flex items-center gap-2 text-sm font-semibold" data-testid={`control-display-${d.id}`}>
               <span className={`w-2.5 h-2.5 rounded-full ${d.online ? "bg-green-500" : "bg-red-500"}`} />
               <span className="flex-1 truncate">{d.name}</span>
-              <span className="text-xs text-[#5A6E85] tabular-nums">{d.online && d.sync_accuracy_ms != null ? `±${d.sync_accuracy_ms} ms` : t("offline")}</span>
+              <span className="text-xs text-[#5A6E85] tabular-nums">{!d.online ? t("offline") : d.sync_accuracy_ms != null ? `±${d.sync_accuracy_ms} ms` : t("online")}</span>
             </li>
           ))}
         </ul>

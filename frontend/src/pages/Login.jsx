@@ -17,8 +17,8 @@ export default function Login() {
       localStorage.setItem(TOKEN_KEY, data.token);
       localStorage.setItem(ROLE_KEY, "master");
       nav("/master");
-    } catch {
-      setError(true);
+    } catch (e) {
+      setError(e?.response?.status === 429 ? "tooMany" : "wrongPin");
       setPin("");
     }
   };
@@ -54,7 +54,7 @@ export default function Login() {
             placeholder={t("pinHint")}
             className={`mt-6 w-full h-16 rounded-xl bg-white/10 border-2 text-center text-3xl tracking-[0.5em] font-bold outline-none ${error ? "border-red-500" : "border-white/10 focus:border-[#FF5E1A]"}`}
           />
-          <div className="h-6 mt-2 text-sm text-red-400 font-semibold" data-testid="master-pin-error">{error ? t("wrongPin") : ""}</div>
+          <div className="h-6 mt-2 text-sm text-red-400 font-semibold" data-testid="master-pin-error">{error ? t(error) : ""}</div>
           <div className="grid grid-cols-3 gap-3 mt-2">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
               <button type="button" key={d} data-testid={`pin-key-${d}`} onClick={() => press(d)} className="tt-btn bg-white/10 hover:bg-white/20 text-2xl h-16">{d}</button>

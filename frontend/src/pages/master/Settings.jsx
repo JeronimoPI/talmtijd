@@ -60,8 +60,8 @@ const Presets = () => {
         {list.map((s, i) => (
           <li key={s} className="flex items-center gap-2 bg-[#F4F6F9] rounded-lg px-3 py-2" data-testid={`settings-preset-${s}`}>
             <span className="tt-display font-black text-lg flex-1 tabular-nums">{secLabel(s)}</span>
-            <button className="tt-btn tt-btn-light tt-btn-sm !px-2.5" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="w-4 h-4" /></button>
-            <button className="tt-btn tt-btn-light tt-btn-sm !px-2.5" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown className="w-4 h-4" /></button>
+            <button data-testid={`settings-preset-up-${s}`} className="tt-btn tt-btn-light tt-btn-sm !px-2.5" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="w-4 h-4" /></button>
+            <button data-testid={`settings-preset-down-${s}`} className="tt-btn tt-btn-light tt-btn-sm !px-2.5" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown className="w-4 h-4" /></button>
             <button data-testid={`settings-preset-delete-${s}`} className="tt-btn tt-btn-light tt-btn-sm !px-2.5" onClick={() => push(list.filter((x) => x !== s))}><Trash2 className="w-4 h-4 text-red-600" /></button>
           </li>
         ))}
