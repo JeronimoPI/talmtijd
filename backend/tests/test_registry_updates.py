@@ -76,7 +76,7 @@ def test_announce_and_duplicate(s):
     assert me["name"] == "TEST_dup" and "cred_hash" not in me and "_id" not in me
 
 
-def test_announce_rate_limit():
+def test_announce_rate_limit(s):  # s fixture ensures CREATED cleanup
     h = xff()
     codes = [announce("TEST_rl", h)[1].status_code for _ in range(22)]  # limit: 20 per minute per network hop
     assert set(codes) <= {200, 429} and codes[0] == 200, codes

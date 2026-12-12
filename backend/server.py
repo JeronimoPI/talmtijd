@@ -88,7 +88,7 @@ PROFILE_DEFAULTS = {
     "align": "center", "margin_pct": 4, "show_title": False, "title_text": "", "show_event": False,
     "show_logo": False, "logo_url": "", "club_logo_url": "", "format": "mss", "orientation": "landscape",
     "blink_warning": False, "blink_end": False, "yellow_flag": False, "end_behavior": "hold",
-    "end_text": "TIJD", "show_progress": False,
+    "end_text": "TIJD", "show_progress": False, "layout_mode": "auto", "layout": {},
 }
 
 SEED_PROFILES = [

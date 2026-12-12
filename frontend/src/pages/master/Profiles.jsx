@@ -9,6 +9,7 @@ import { useI18n } from "../../lib/i18n";
 import { BACKEND, api, assetUrl, errMsg } from "../../lib/api";
 import { FONT_STACKS, RESOLUTIONS } from "../../lib/time";
 import { useMaster } from "./MasterContext";
+import { LayoutEditor } from "./LayoutEditor";
 
 const LogoUpload = ({ label, value, onChange, testId }) => {
   const ref = useRef();
@@ -37,7 +38,10 @@ const Preview = ({ profile, eventName }) => {
   const [res, setRes] = useState("1920x1080");
   const [custom, setCustom] = useState("1600x400");
   const [sec, setSec] = useState(45);
+  const [run, setRun] = useState(null);
   useNow(250);
+  const ms = run ? Math.max(0, run.ms - (Date.now() - run.at)) : sec * 1000;
+  if (run && ms === 0) setTimeout(() => setRun(null), 0);
   const [w, h] = (res === "custom" ? custom : res).split("x").map((n) => parseInt(n, 10) || 1);
   return (
     <div className="tt-card p-4 sticky top-4">
@@ -51,13 +55,16 @@ const Preview = ({ profile, eventName }) => {
       </div>
       <div className="bg-[#0B1528]/5 rounded-xl p-3 flex items-center justify-center min-h-[200px]">
         <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420 }} className="shadow-2xl">
-          <CountdownView profile={profile} ms={sec * 1000} status="paused" durationMs={60000} eventName={eventName}
+          <CountdownView profile={profile} ms={ms} status={run ? "running" : "paused"} durationMs={60000} eventName={eventName}
             logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="profile-preview-clock" />
         </div>
       </div>
       <div className="mt-4">
-        <div className="tt-eyebrow mb-2">{t("simulate")}: {sec}s</div>
-        <Slider data-testid="profile-preview-simulate-slider" value={[sec]} min={0} max={120} step={1} onValueChange={([v]) => setSec(v)} />
+        <div className="flex items-center gap-2 mb-2">
+          <div className="tt-eyebrow flex-1">{t("simulate")}: {Math.ceil(ms / 1000)}s</div>
+          <button type="button" data-testid="profile-preview-run-button" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => setRun(run ? null : { ms: Math.max(sec, 1) * 1000, at: Date.now() })}>{run ? t("pause") : t("start")}</button>
+        </div>
+        <Slider data-testid="profile-preview-simulate-slider" value={[sec]} min={0} max={120} step={1} onValueChange={([v]) => { setRun(null); setSec(v); }} />
       </div>
     </div>
   );
@@ -113,6 +120,7 @@ const Editor = ({ p, set }) => {
           </div>
         )}
       </Section>
+      <LayoutEditor p={p} set={set} />
     </div>
   );
 };

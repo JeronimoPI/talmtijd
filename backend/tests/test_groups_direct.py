@@ -111,9 +111,9 @@ class TestGroupsCRUD:
             r = requests.post(f"{BASE_URL}/api/auth/login", json={"pin": "5678"})
             assert r.status_code == 200
             OH = {"Authorization": "Bearer " + r.json()["token"]}
-            assert requests.get(f"{BASE_URL}/api/registry/groups", headers=OH).status_code == 403
+            # iteration 5+: operators may list groups and blackout/show them, but not create/manage groups
+            assert requests.get(f"{BASE_URL}/api/registry/groups", headers=OH).status_code == 200
             assert requests.post(f"{BASE_URL}/api/registry/groups", json={"name": "TEST_op"}, headers=OH).status_code == 403
-            assert requests.post(f"{BASE_URL}/api/registry/groups/G-x/action", json={"action": "show"}, headers=OH).status_code == 403
         finally:
             requests.post(f"{BASE_URL}/api/settings/operator-pin", json={"pin": ""}, headers=H)
 

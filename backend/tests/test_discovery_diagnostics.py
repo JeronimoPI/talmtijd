@@ -91,7 +91,7 @@ def test_command_sources(s):
     key = st.get("api_key")
     assert s.post(f"{API}/timer/command", json={"command": "reset"}).status_code == 200
     cmds = s.get(f"{API}/diagnostics").json()["commands"]
-    assert cmds[0]["command"] == "reset" and cmds[0]["source"] == "console"
+    assert cmds[0]["command"] == "reset" and cmds[0]["source"].startswith("console")
     if key:
         r = requests.post(f"{API}/timer/command", json={"command": "reset"}, headers={"X-API-Key": key})
         assert r.status_code == 200

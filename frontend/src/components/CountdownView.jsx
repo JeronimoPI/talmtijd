@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FONT_STACKS, formatTime, phaseOf } from "../lib/time";
+import { layoutOf } from "../lib/layout";
+import { ProgressBar } from "./ProgressBar";
 
 function useSize(ref) {
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -25,6 +27,29 @@ const LogoBox = ({ src, h }) =>
       <img src={src} alt="" style={{ height: "100%", width: "auto", objectFit: "contain" }} />
     </div>
   ) : null;
+
+const at = (el, extra = {}) => ({ position: "absolute", left: `${el.x}%`, top: `${el.y}%`, transform: "translate(-50%, -50%)", ...extra });
+const TEXT = { fontFamily: FONT_STACKS["IBM Plex Sans"], textTransform: "uppercase", letterSpacing: "0.18em", lineHeight: 1.1, whiteSpace: "nowrap" };
+
+// Free layout: every element has its own position (% of screen, centre) and size (% of screen height)
+const CustomLayout = ({ p, W, H, rotate, text, color, flag, hide, eventName, logoSrc, clubLogoSrc, ms, durationMs, status, phase }) => {
+  const L = layoutOf(p);
+  const widthFactor = (Math.max(text.length, 1) - (text.includes(":") ? 0.6 : 0)) * 0.62 + (flag ? 0.75 : 0);
+  const fontPx = Math.max(8, Math.min((H * L.time.size) / 100, (W * 0.98) / widthFactor));
+  return (
+    <div data-testid="display-custom-layout" style={{ position: "absolute", width: W, height: H, left: "50%", top: "50%", transform: `translate(-50%, -50%) ${rotate ? "rotate(90deg)" : ""}`, color: p.text_color }}>
+      {p.show_logo && logoSrc && <div style={at(L.logo)} data-testid="display-logo"><LogoBox src={logoSrc} h={(H * L.logo.size) / 100} /></div>}
+      {p.show_logo && clubLogoSrc && <div style={at(L.club_logo)} data-testid="display-club-logo"><LogoBox src={clubLogoSrc} h={(H * L.club_logo.size) / 100} /></div>}
+      {p.show_title && p.title_text && <div style={at(L.title, { ...TEXT, fontSize: (H * L.title.size) / 100, fontWeight: 700 })} data-testid="display-title">{p.title_text}</div>}
+      {p.show_event && eventName && <div style={at(L.event, { ...TEXT, fontSize: (H * L.event.size) / 100, fontWeight: 600, opacity: 0.75 })} data-testid="display-event-name">{eventName}</div>}
+      <div style={at(L.time, { display: "flex", alignItems: "center", gap: fontPx * 0.08 })}>
+        {flag && <YellowFlag size={fontPx * 0.6} />}
+        <span data-testid="display-time-text" data-phase={phase} style={{ fontFamily: FONT_STACKS[p.font_family] || FONT_STACKS.Chivo, fontWeight: p.font_weight, fontSize: fontPx, color, lineHeight: 1, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", opacity: hide ? 0 : 1, whiteSpace: "nowrap" }}>{text}</span>
+      </div>
+      {p.show_progress && <ProgressBar ms={ms} durationMs={durationMs} running={status === "running"} color={color} style={at(L.progress, { width: `${L.progress.width}%`, height: Math.max(2, (H * L.progress.size) / 100) })} />}
+    </div>
+  );
+};
 
 // Pure presentational countdown. Fits any resolution via container measurement.
 export const CountdownView = ({ profile: p, ms, status, blackout, eventName, logoSrc, clubLogoSrc, durationMs, overlay, testId = "display-countdown-clock" }) => {
@@ -52,11 +77,14 @@ export const CountdownView = ({ profile: p, ms, status, blackout, eventName, log
   const widthFactor = (chars - (text.includes(":") ? 0.6 : 0)) * 0.62 + (flag ? 0.75 : 0);
   const fontPx = Math.max(8, Math.min(availH * 0.92, availW / widthFactor) * (p.font_size_pct / 100));
   const justify = p.align === "left" ? "flex-start" : p.align === "right" ? "flex-end" : "center";
-  const progress = durationMs ? Math.max(0, Math.min(1, ms / durationMs)) : 0;
 
   return (
     <div ref={outer} className="relative w-full h-full overflow-hidden" style={{ background: blackout ? "#000" : p.bg_color }} data-testid={testId}>
-      {!blackout && W > 0 && (
+      {!blackout && W > 0 && p.layout_mode === "custom" && (
+        <CustomLayout p={p} W={W} H={H} rotate={rotate} text={text} color={color} flag={flag} hide={blink && !blinkOn}
+          eventName={eventName} logoSrc={logoSrc} clubLogoSrc={clubLogoSrc} ms={ms} durationMs={durationMs} status={status} phase={phase} />
+      )}
+      {!blackout && W > 0 && p.layout_mode !== "custom" && (
         <div
           style={{
             position: "absolute", width: W, height: H, left: "50%", top: "50%",
@@ -88,11 +116,7 @@ export const CountdownView = ({ profile: p, ms, status, blackout, eventName, log
               {text}
             </span>
           </div>
-          {p.show_progress && (
-            <div style={{ height: footerH * 0.5, marginTop: footerH * 0.5, background: "rgba(255,255,255,0.12)" }}>
-              <div style={{ height: "100%", width: `${progress * 100}%`, background: color, transition: status === "running" ? "width 0.2s linear" : "none" }} />
-            </div>
-          )}
+          {p.show_progress && <ProgressBar ms={ms} durationMs={durationMs} running={status === "running"} color={color} style={{ height: footerH * 0.5, marginTop: footerH * 0.5 }} />}
         </div>
       )}
       {overlay}

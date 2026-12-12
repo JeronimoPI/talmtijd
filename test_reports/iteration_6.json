@@ -1,0 +1,39 @@
+{
+  "summary": "Retest of the iteration 5 fixes. All 4 fixes are verified. FIX 1: after a WireGuard upload the Network card stays in 'Op afstand (VPN)', keeps the unsaved SSID edit 'TEST_unsaved_ssid', shows net-wg-status 'WireGuard-configuratie aanwezig' and shows the net-wg-enabled toggle. FIX 2: same SSID with an empty password keeps the stored password; a changed or empty SSID with an empty password clears it; a new SSID with a new password stores only the new one (new pytest, 4/4). FIX 3: an unassigned, approved standby screen turns fully black (screen-page data-blackout=true, rgb(0,0,0)) on admin group blackout and on the operator control-group-toggle; 'show' returns the standby view; assigned screens still black out and show. FIX 4: test_display_ws_redirects_to_screen passes, the rate-limit test passes on its own, and the ws_display dead code is gone. Regression: the operator sees only /master and the group toggle; the Network page loads; the /screen countdown tracks the server (1:00 -> 0:56 in 4 s). All backend suites pass when run in sequence: 45 + 14 + 1 + 18 tests.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Network > Access point fields", "issues": ["The AP WiFi password is shown in plain text, unlike the existing-network password field, which uses type=password. Probably intended so the operator can read it out, but consider a show/hide toggle."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration6_fixes.py",
+    "/app/backend/tests/test_offline_network_groups.py",
+    "/app/backend/tests/test_registry_updates.py",
+    "/app/backend/tests/test_groups_direct.py",
+    "/app/backend/tests/test_discovery_diagnostics.py",
+    "/app/backend/tests/test_talmtijd_api.py",
+    "/app/test_reports/pytest/iteration6_a.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "The announce rate limit (20/min) is shared through the ingress, so the X-Forwarded-For spoofing in the tests does not separate the buckets. Running test_registry_updates together with test_groups_direct or test_discovery_diagnostics fills the bucket and causes cascading 429s. Run the files in sequence, with 60 s between announce-heavy files.",
+    "server.py is still more than 1200 lines. Splitting it into routers is still recommended."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration6_fixes.py (new: FIX 2 tests, backs up and restores network.json)",
+    "/app/backend/tests/test_groups_direct.py (outdated test: operators may now GET groups; create is still 403)",
+    "/app/backend/tests/test_discovery_diagnostics.py (outdated test: the command source is now 'console:<role>')",
+    "/app/backend/tests/test_registry_updates.py (test_announce_rate_limit now uses the s fixture, so the 20 TEST_rl screens it creates are cleaned up even when it runs alone)"
+  ],
+  "success_rate": {"backend": "100% (78/78 tests when run in sequence; 2 outdated tests updated)", "frontend": "100%"},
+  "seed_data_creation": "None kept. TEST_it6 screens and group deleted by id. 20 leftover TEST_rl screens from my solo rate-limit run deleted by id. Operator PIN cleared (5678 -> 401). network.json is byte-identical to the backup and its mode is 'existing'. wg0.conf deleted. Timer reset (stopped, 60 s).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the suites one file at a time with -n 0 and REACT_APP_BACKEND_URL set. Run test_registry_updates.py::test_announce_rate_limit last and on its own, and wait 60 s before any announce-heavy file. The timer is shared, so do not run UI countdown checks while the pytest suites run. Admin PIN 1234."
+}
