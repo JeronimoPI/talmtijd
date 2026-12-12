@@ -78,9 +78,9 @@ def test_announce_and_duplicate(s):
 
 def test_announce_rate_limit():
     h = xff()
-    codes = [announce("TEST_rl", h)[1].status_code for _ in range(11)]
-    assert codes[:10] == [200] * 10, codes
-    assert codes[10] == 429
+    codes = [announce("TEST_rl", h)[1].status_code for _ in range(22)]  # limit: 20 per minute per network hop
+    assert set(codes) <= {200, 429} and codes[0] == 200, codes
+    assert codes[-1] == 429 and codes.index(429) <= 20, codes
 
 
 # --- auth/roles ---

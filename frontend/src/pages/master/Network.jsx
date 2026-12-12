@@ -87,7 +87,7 @@ const ExistingFields = ({ ex, set, t }) => (
 const RemoteFields = ({ cfg, setCfg, reload, t }) => {
   const upload = async (f) => {
     const fd = new FormData(); fd.append("file", f);
-    try { await api.post("/network/wireguard", fd); toast.success(t("saved")); reload(); } catch (e) { toast.error(netErr(t, e)); }
+    try { await api.post("/network/wireguard", fd); toast.success(t("saved")); setCfg((c) => ({ ...c, remote: { ...c.remote, wg_config_present: true } })); reload(); } catch (e) { toast.error(netErr(t, e)); }
   };
   return (
     <div className="space-y-3" data-testid="net-remote-fields">
@@ -155,7 +155,7 @@ export default function Network() {
       </div>
       <StatusGrid st={st} t={t} />
       <RegistrationCard key={st.urls.by_ip.join()} st={st} t={t} />
-      <ConfigCard key={st.config.mode + st.config.remote.wg_config_present} st={st} reload={load} t={t} />
+      <ConfigCard key={st.config.mode} st={st} reload={load} t={t} />
     </div>
   );
 }

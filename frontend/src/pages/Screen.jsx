@@ -223,6 +223,9 @@ export default function Screen() {
   if (identify && identify.until < now) setTimeout(() => setIdentify(null), 0);
   const active = screen?.status === "approved" && screen?.master && config;
 
+  if (me.token && screen?.status === "approved" && screen?.blackout && !active) {
+    return <div className="fixed inset-0 bg-black tt-nocursor" data-testid="screen-page" data-blackout="true" />;
+  }
   if (!me.token || !active) {
     return (
       <div className="fixed inset-0 bg-[#0A0F1A] flex items-center justify-center overflow-hidden select-none" data-testid="screen-page">

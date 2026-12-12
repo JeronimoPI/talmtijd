@@ -179,44 +179,13 @@ def test_profiles_crud(s):
     assert pid not in [x["id"] for x in s.get(f"{API}/profiles").json()]
 
 
-# --- displays via websocket ---
-def test_display_ws_register_and_manage(s):
-    did = "TEST_" + uuid.uuid4().hex[:6].upper()
-
+# --- legacy display websocket: replaced by the registry (/screen) ---
+def test_display_ws_redirects_to_screen():
     async def run():
-        async with websockets.connect(f"{WS}/api/ws/display?display_id={did}") as ws:
-            msgs = [json.loads(await asyncio.wait_for(ws.recv(), 5)) for _ in range(2)]
-            types = [m["type"] for m in msgs]
-            assert "config" in types and "state" in types
-            await ws.send(json.dumps({"type": "hello", "hostname": "TEST_host", "version": "1.0.0"}))
-            await ws.send(json.dumps({"type": "ping", "t0": 1}))
-            await asyncio.sleep(1)
-            lst = s.get(f"{API}/displays").json()
-            d = [x for x in lst if x["id"] == did]
-            assert d and d[0]["online"] is True
-            # rename + profile
-            r = s.patch(f"{API}/displays/{did}", json={"name": "TEST_Scherm", "profile_id": "jury"})
-            assert r.status_code == 200 and r.json()["name"] == "TEST_Scherm"
-            got_cfg = None
-            for _ in range(20):
-                m = json.loads(await asyncio.wait_for(ws.recv(), 5))
-                if m["type"] == "config" and m["profile"]["id"] == "jury":
-                    got_cfg = m; break
-            assert got_cfg and got_cfg["profile"]["title_text"] == "JURY"
-            assert s.post(f"{API}/displays/{did}/action", json={"action": "identify"}).status_code == 200
-            found = False
-            for _ in range(20):
-                m = json.loads(await asyncio.wait_for(ws.recv(), 5))
-                if m["type"] == "action" and m["action"] == "identify":
-                    found = True; break
-            assert found
-            assert s.post(f"{API}/displays/{did}/action", json={"action": "bogus"}).status_code == 400
-            assert s.delete(f"{API}/displays/{did}").status_code == 200
-            assert did not in [x["id"] for x in s.get(f"{API}/displays").json()]
-
+        async with websockets.connect(f"{WS}/api/ws/display?display_id=TEST_legacy") as ws:
+            m = json.loads(await asyncio.wait_for(ws.recv(), 5))
+            assert m == {"type": "use_screen", "url": "/screen"}
     asyncio.run(run())
-    assert s.patch(f"{API}/displays/{did}", json={"name": "x"}).status_code == 404
-    assert s.post(f"{API}/displays/{did}/action", json={"action": "identify"}).status_code == 409
 
 
 def test_control_ws_requires_token(token):

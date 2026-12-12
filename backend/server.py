@@ -1051,54 +1051,6 @@ async def ws_display(ws: WebSocket, display_id: str = Query(...)):
     await ws.accept()
     await ws.send_json({"type": "use_screen", "url": "/screen"})  # self-assignment replaced by the Display Registry
     await ws.close()
-    return
-    await ws.accept()
-    did = display_id[:40]
-    ip = ws.headers.get("x-forwarded-for", "").split(",")[0].strip() or (ws.client.host if ws.client else "")
-    existing = await db.displays.find_one({"id": did})
-    if not existing:
-        n = await db.displays.count_documents({}) + 1
-        await db.displays.insert_one({"id": did, "name": f"Scherm {n:02d}", "profile_id": None, "enabled": True,
-                                      "blackout": False, "created_at": iso_now()})
-    await db.displays.update_one({"id": did}, {"$set": {"ip": ip, "last_seen": iso_now()}})
-    old = hub.displays.get(did)
-    if old:
-        with suppress(Exception):
-            await old.close()
-    hub.displays[did] = ws
-    hub.live[did] = {"recoveries": hub.live.get(did, {}).get("recoveries", 0), "connected_at": iso_now(), "_last_status": time.time()}
-    await refresh_display_total()
-    await hub.send(ws, await display_config(did))
-    await hub.send(ws, {"type": "state", "state": timer.snapshot()})
-    try:
-        while True:
-            msg = await ws.receive_json()
-            t = msg.get("type")
-            if t == "ping":
-                await ws.send_json({"type": "pong", "t0": msg.get("t0"), "ts": now_ms()})
-            elif t == "action_result":
-                lvl = logging.INFO if msg.get("ok") else logging.WARNING
-                logger.log(lvl, "display %s action %s result ok=%s %s", did, msg.get("action"), msg.get("ok"), msg.get("error") or "")
-            elif t in ("hello", "status"):
-                info_fields = {k: msg.get(k) for k in ("hostname", "resolution", "orientation", "version", "temperature",
-                                                        "connection_type", "user_agent", "uptime_s", "latency_ms", "sync_accuracy_ms",
-                                                        "agent", "agent_version", "render_lag_ms", "system_uptime_s")
-                               if msg.get(k) is not None}
-                hub.live[did] = {**hub.live.get(did, {}), **info_fields, "last_contact": iso_now(), "_last_status": time.time()}
-                if t == "hello":
-                    upd = {"last_seen": iso_now(), **{k: v for k, v in info_fields.items() if k in ("hostname", "resolution", "orientation", "version", "user_agent", "connection_type")}}
-                    if msg.get("name") and not existing:
-                        upd["name"] = str(msg["name"])[:60]
-                    await db.displays.update_one({"id": did}, {"$set": upd})
-                    await hub.send(ws, await display_config(did))
-                else:
-                    await db.displays.update_one({"id": did}, {"$set": {"last_seen": iso_now()}})
-    except (WebSocketDisconnect, Exception):
-        pass
-    finally:
-        if hub.displays.get(did) is ws:
-            hub.displays.pop(did, None)
-            await db.displays.update_one({"id": did}, {"$set": {"last_seen": iso_now()}})
 
 
 @app.websocket("/api/ws/control")

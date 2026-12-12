@@ -155,9 +155,11 @@ class Network:
     def save(self, body: NetworkIn) -> dict:
         cur = self.load()
         new = body.model_dump()
-        for sec, f in (("ap", "password"), ("existing", "wifi_password")):  # empty/None password = keep the stored one
-            if not new[sec].get(f):
-                new[sec][f] = cur[sec].get(f, "")
+        if not new["ap"].get("password"):  # empty = keep the stored one
+            new["ap"]["password"] = cur["ap"].get("password", "")
+        ex = new["existing"]
+        if not ex.get("wifi_password") and ex.get("wifi_ssid") and ex["wifi_ssid"] == cur["existing"].get("wifi_ssid"):
+            ex["wifi_password"] = cur["existing"].get("wifi_password", "")  # same SSID, empty field = keep; new/empty SSID = cleared
         new["fallback_after_s"] = cur.get("fallback_after_s", 60)
         new["remote"] = {**cur["remote"], **{k: v for k, v in (body.remote or {}).items() if k == "wg_enabled"}}
         validate(new, interfaces())

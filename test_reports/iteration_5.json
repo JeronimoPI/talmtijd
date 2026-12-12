@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 5 tested operator group blackout/show, group timer commands (the Stream Deck path), the Stream Deck group-key editor, the Network API and UI, the /admin redirect, regressions for the registry and the countdown with the monotonic clock, and static checks for CI, the offline build and the shell scripts. New pytest file: 23/23 passed. All requested UI flows work. Found 1 UI bug on the Network page (unsaved mode is lost after a WireGuard upload), 1 minor API gap (a stored WiFi password cannot be cleared), and 2 stale regression tests.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/network/config", "issue": "An empty wifi_password means 'keep the stored one', so a stored existing-network WiFi password can never be removed (for example when switching to an open WiFi or another SSID). Add an explicit clear flag or clear the password when wifi_ssid changes."},
+      {"endpoint": "tests/test_registry_updates.py::test_announce_rate_limit", "issue": "Stale test: it expects 429 after 10 announces, but the limit is now 20/min. Not an app bug; update the test."},
+      {"endpoint": "tests/test_talmtijd_api.py::test_display_ws_register_and_manage", "issue": "Stale test: /api/ws/display is deprecated on purpose (it sends use_screen and closes). server.py ws_display also has unreachable dead code after 'return' (lines ~1054-1100); remove it."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Network.jsx ConfigCard / RemoteFields", "issue": "Uploading a valid WireGuard file calls reload(). This changes st.config.remote.wg_config_present, which is part of the ConfigCard key, so the card remounts from the saved config. The unsaved mode choice 'remote' jumps back to 'Bestaand netwerk' and any unsaved edits are lost. The net-wg-status and net-wg-enabled toggle disappear right after a successful upload. Fix: remove wg_config_present from the key and update cfg.remote.wg_config_present in local state after the upload.", "selector": "[data-testid=net-wg-upload]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Network registration card", "issues": ["In the preview the by_ip and mDNS URLs show :8001. This is expected because PUBLIC_HTTP_PORT=80 is only set by install.sh. Just confirming that the Pi shows URLs without a port."]},
+      {"screen": "Control side panel (operator)", "issues": ["A group whose screens are approved but not yet assigned (standby) shows 'Zwart' after a tap, but the standby screen does not visibly go black. Acceptable, but it may confuse operators."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_offline_network_groups.py", "/app/test_reports/pytest/iteration5.xml"],
+  "action_items": [
+    "Network.jsx: keep unsaved ConfigCard state after a WireGuard upload (do not key on wg_config_present)",
+    "Allow clearing the stored existing.wifi_password (explicit flag)",
+    "Update the stale regression tests (announce rate limit is now 20; /api/ws/display is deprecated) and remove the dead code in ws_display"
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1231 lines and registry.py is 670. Split the network/streamdeck/updates routes into routers.",
+    "execute_command for group_* skips diag.record_command, so group keys do not appear in the command diagnostics.",
+    "An operator can also run group_blackout, group_show and group_blackout_toggle through POST /api/timer/command (200). This matches the blackout/show-only permission, but note that it bypasses the group endpoint's role check by design.",
+    "network.validate is skipped completely for AP fields when mode is not 'ap' and fallback_ap is false. That is fine, but invalid AP data can then be stored and only fails later when the user enables fallback."
+  ],
+  "updated_files": ["/app/backend/tests/test_offline_network_groups.py"],
+  "success_rate": {"backend": "100% (23/23 new tests); regression 31/33 (2 stale tests)", "frontend": "95% (1 medium UI bug on the WireGuard upload)"},
+  "seed_data_creation": "None kept. TEST_ groups and screens deleted. Operator PIN cleared (login with 5678 now returns 401). network.json restored byte-identical. wg0.conf deleted. Stream Deck layouts restored to the original. Timer duration reset to 60 s. Frontend build deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=... python3 -m pytest tests/test_offline_network_groups.py -n 0. The fixture restores the network config through the API, but the stored existing.wifi_password cannot be cleared through the API, so back up /app/data/network.json and copy it back (chmod 600). Screen assign uses PATCH /registry/screens/{id} {master_id}, not an action. The preview eth0 is 10.30.9.191/32 (used for the subnet_conflict test). Static checks pass: the workflow matrix is macos-15/arm64 + macos-15-intel/x86_64 with lipo checks and per-arch dmg artifacts (macos-14 only appears in a comment), the Windows job is unchanged, offline_assets.py reports OK on a fresh build, and bash -n passes for install.sh and talmtijd-net. The preview index.html loads Google Fonts and emergent scripts; the offline build strips them."
+}
