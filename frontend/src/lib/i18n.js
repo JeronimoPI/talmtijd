@@ -94,6 +94,11 @@ const D = {
     p_reapprove: "Opnieuw goedkeuren", operatorPin: "Pincode bediener (alleen klok)", operatorPinHint: "Leeg laten om uit te schakelen", joinKey: "Koppelsleutel Masters", issue_frozen: "Vastgelopen", ue_corrupt_package: "bestand onleesbaar of geen geldig archief", ue_not_talmtijd_package: "geen Talmtijd-pakket", ue_checksum_mismatch: "controlesom klopt niet (bestand beschadigd)", ue_version_mismatch_server: "versie in pakket klopt niet", ue_unsupported_format: "alleen .zip of .tar.gz", ue_unsafe_archive: "onveilige paden in archief", ue_invalid_version: "ongeldig versienummer", ue_manifest_no_files: "manifest zonder bestanden", ue_package_too_large: "pakket te groot", ue_bad_path: "ongeldig pad in pakket",
     refinding: "Master zoeken op het netwerk…", downloadLog: "Logboek downloaden", issueFound: "aandachtspunt", na: "n.v.t.",
     httpsScan: "Scannen werkt alleen als deze pagina via http op het lokale netwerk geopend is.",
+    groups: "Schermgroepen", groupName: "Nieuwe groep, bv. Jury verspringen", addGroup: "Groep maken", noGroups: "Nog geen groepen. Maak een groep en kies per scherm de groep in de tabel.",
+    group: "Groep", noGroup: "— geen groep —", members: "schermen", groupBlackout: "Groep zwart", groupShow: "Groep tonen", mixed: "Gemengd", setGroup: "Groep instellen",
+    ra_blackout: "Zwart", ra_show: "Getoond", blackedOut: "Zwart", screenBlackout: "Scherm zwart", screenShow: "Scherm tonen", identifyGroup: "Groep identificeren",
+    approveGroup: "Groep goedkeuren", groupAssignHint: "Master voor de hele groep", ge_group_exists: "Er bestaat al een groep met deze naam", deleteGroupConfirm: "Groep verwijderen? De schermen blijven bestaan.",
+    directFallback: "Directe verbinding met Master (register offline)",
   },
   en: {
     tagline: "Enabling athletics worldwide", product: "Countdown for technical events",
@@ -188,6 +193,11 @@ const D = {
     p_reapprove: "Require new approval", operatorPin: "Operator PIN (clock only)", operatorPinHint: "Leave empty to disable", joinKey: "Master join key", issue_frozen: "Frozen", ue_corrupt_package: "file unreadable or not a valid archive", ue_not_talmtijd_package: "not a Talmtijd package", ue_checksum_mismatch: "checksum mismatch (file damaged)", ue_version_mismatch_server: "package version mismatch", ue_unsupported_format: ".zip or .tar.gz only", ue_unsafe_archive: "unsafe paths in archive", ue_invalid_version: "invalid version number", ue_manifest_no_files: "manifest without files", ue_package_too_large: "package too large", ue_bad_path: "invalid path in package",
     refinding: "Searching for the Master on the network…", downloadLog: "Download log", issueFound: "issue", na: "n/a",
     httpsScan: "Scanning only works when this page is opened over http on the local network.",
+    groups: "Display groups", groupName: "New group, e.g. Long jump jury", addGroup: "Create group", noGroups: "No groups yet. Create a group and choose each display's group in the table.",
+    group: "Group", noGroup: "— no group —", members: "displays", groupBlackout: "Blackout group", groupShow: "Show group", mixed: "Mixed", setGroup: "Set group",
+    ra_blackout: "Blackout", ra_show: "Shown", blackedOut: "Blackout", screenBlackout: "Blackout display", screenShow: "Show display", identifyGroup: "Identify group",
+    approveGroup: "Approve group", groupAssignHint: "Master for the whole group", ge_group_exists: "A group with this name already exists", deleteGroupConfirm: "Delete group? The displays are kept.",
+    directFallback: "Direct connection to Master (registry offline)",
   },
 };
 

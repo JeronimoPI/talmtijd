@@ -95,15 +95,19 @@ export default function Screen() {
     store(s);
     return s;
   });
-  const [screen, setScreen] = useState(null);
-  const [config, setConfig] = useState(null);
+  const [screen, setScreen] = useState(() => (me.token && load().cache?.screen) || null);
+  const [config, setConfig] = useState(() => (me.token && load().cache?.config) || null);
+  const [fallback, setFallback] = useState(false);
   const [identify, setIdentify] = useState(null);
   const [removed, setRemoved] = useState(false);
   const [err, setErr] = useState("");
   const [, force] = useState(0);
   const stateRef = useRef(null);
-  const revRef = useRef(-1);
-  const masterRef = useRef(null);
+  const dirStateRef = useRef(null);
+  const revRef = useRef(screen ? screen.rev : -1);
+  const masterRef = useRef(screen?.master?.id || null);
+  const badSince = useRef(null);
+  const linkRef = useRef({ s: null, off: 0 });
   const lostSince = useRef(null);
   const frozen = useRef(null);
   const lastKey = useRef("");
@@ -130,14 +134,14 @@ export default function Screen() {
 
   const onMessage = useCallback((m) => {
     if (m.type === "unauthorized") {  // credential no longer valid -> secure re-pairing as a new pending device
-      const s = { ...load(), token: null, uuid: null };
+      const s = { ...load(), token: null, uuid: null, cache: null };
       store(s);
       setMe(s);
       if (s.name) doAnnounce(s.name);
       return;
     }
     if (m.type === "removed") {
-      store({ ...load(), token: null, uuid: null });
+      store({ ...load(), token: null, uuid: null, cache: null });
       setRemoved(true);
       setMe((x) => ({ ...x, token: null }));
       return;
@@ -147,9 +151,10 @@ export default function Screen() {
       masterRef.current = m.master?.id || null;
       if (!m.master) { stateRef.current = null; setConfig(null); }
       setScreen(m);
+      store({ ...load(), cache: { ...load().cache, screen: m, ...(m.master ? {} : { config: null }) } });
       setMe((x) => (x.name === m.name ? x : (store({ ...load(), name: m.name }), { ...x, name: m.name })));
     }
-    if (m.type === "config" && m.rev === revRef.current) setConfig(m);
+    if (m.type === "config" && m.rev === revRef.current) { setConfig(m); store({ ...load(), cache: { ...load().cache, config: m } }); }
     if (m.type === "state" && m.rev === revRef.current && m.master_id === masterRef.current) stateRef.current = m.state;
     if (m.type === "action") {
       if (m.action === "identify") setIdentify({ color: m.color, until: Date.now() + 60000 });
@@ -165,29 +170,48 @@ export default function Screen() {
   const sock = useSyncSocket({ url: me.token ? wsUrl(base, `/api/ws/screen?id=${me.uuid}&token=${me.token}`) : null, onMessage, enabled: !!me.token && !removed });
   sendRef.current = sock.send;
 
+  // Fallback: registry unreachable (or not relaying) -> stream the time directly from the assigned Master
+  const direct = screen?.status === "approved" && screen?.master ? screen.direct : null;
+  const onDirect = useCallback((m) => {
+    if (m.type === "state" && m.rev === revRef.current) dirStateRef.current = m.state;
+    if (m.type === "revoked" || m.type === "unauthorized") dirStateRef.current = null;
+  }, []);
+  const dsock = useSyncSocket({ url: direct && me.uuid ? wsUrl(direct.url, `/api/ws/direct?id=${me.uuid}&rev=${screen.rev}&key=${direct.key}`) : null, onMessage: onDirect, enabled: fallback && !!direct });
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const healthy = sock.connected && Date.now() - sock.lastMsgRef.current < LOST_AFTER_MS && stateRef.current;
+      if (healthy) { badSince.current = null; dirStateRef.current = null; setFallback(false); return; }
+      if (badSince.current === null) badSince.current = Date.now();
+      if (Date.now() - badSince.current > 3000) setFallback(true);
+    }, 500);
+    return () => clearInterval(iv);
+  }, [sock.connected, sock.lastMsgRef]);
+  useEffect(() => { dirStateRef.current = null; }, [direct?.key]);
+
+  const { send: sockSend, rttRef, accRef } = sock;
   useEffect(() => {
     const iv = setInterval(() => {
       const a = agent.info.current;
-      sock.send({
-        type: "status", session_id: sessionId, uptime_s: Math.round((Date.now() - startedAt) / 1000), latency_ms: sock.rttRef.current,
-        sync_accuracy_ms: sock.accRef.current, resolution: `${window.screen.width}x${window.screen.height}`, viewport: `${window.innerWidth}x${window.innerHeight}`,
+      sockSend({
+        type: "status", session_id: sessionId, uptime_s: Math.round((Date.now() - startedAt) / 1000), latency_ms: rttRef.current,
+        sync_accuracy_ms: accRef.current, resolution: `${window.screen.width}x${window.screen.height}`, viewport: `${window.innerWidth}x${window.innerHeight}`,
         orientation: window.innerWidth >= window.innerHeight ? "landscape" : "portrait", version: VERSION,
         render_lag_ms: Date.now() - lastRender.current, agent: !!a,
         ...(a ? { agent_version: a.agent_version, temperature: a.temperature, system_uptime_s: a.system_uptime_s, hostname: a.hostname } : {}),
       });
     }, 3000);
     return () => clearInterval(iv);
-  }, [sock.send, sock.rttRef, sock.accRef, agent.info]);
+  }, [sockSend, rttRef, accRef, agent.info]);
 
   useEffect(() => {
     const iv = setInterval(() => {
       lastRender.current = Date.now();
-      const s = stateRef.current;
-      const key = `${s ? Math.ceil(remainingAt(s, Date.now() + sock.offsetRef.current) / 1000) : "-"}|${Math.floor(Date.now() / 500) % 2}|${Math.floor(Date.now() / 1000)}`;
+      const { s, off } = linkRef.current;
+      const key = `${s ? Math.ceil(remainingAt(s, Date.now() + off) / 1000) : "-"}|${Math.floor(Date.now() / 500) % 2}|${Math.floor(Date.now() / 1000)}`;
       if (key !== lastKey.current) { lastKey.current = key; force((x) => x + 1); }
     }, 50);
     return () => clearInterval(iv);
-  }, [sock.offsetRef]);
+  }, []);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === "f" || e.key === "F") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
@@ -210,11 +234,15 @@ export default function Screen() {
     );
   }
 
-  const s = stateRef.current;
-  const lost = !sock.connected || now - sock.lastMsgRef.current > LOST_AFTER_MS || !s;
-  if (lost && lostSince.current === null) { lostSince.current = now; frozen.current = s ? remainingAt(s, now + sock.offsetRef.current) : 0; }
+  const viaDirect = fallback && dsock.connected && !!dirStateRef.current;
+  const link = viaDirect ? dsock : sock;
+  const s = viaDirect ? dirStateRef.current : stateRef.current;
+  const off = link.offsetRef.current;
+  linkRef.current = { s, off };
+  const lost = !link.connected || now - link.lastMsgRef.current > LOST_AFTER_MS || !s;
+  if (lost && lostSince.current === null) { lostSince.current = now; frozen.current = s ? remainingAt(s, now + off) : 0; }
   if (!lost) lostSince.current = null;
-  let ms = s ? remainingAt(s, now + sock.offsetRef.current) : frozen.current || 0;
+  let ms = s ? remainingAt(s, now + off) : frozen.current || 0;
   let overlay = null;
   let black = false;
   const mode = config.master.sync_loss_mode || "hold";
@@ -224,14 +252,15 @@ export default function Screen() {
     if (mode === "freeze" || !s) ms = frozen.current;
     if (mode === "warning") overlay = <Lost title={t("syncLost")} sub={formatTime(ms, "mss")} tone="yellow" />;
     else if (mode === "black") black = true;
-    else if (mode === "hold" && lostFor > grace) { ms = s ? remainingAt(s, lostSince.current + grace + sock.offsetRef.current) : frozen.current; overlay = <Lost title={t("syncLost")} sub={t("syncLostSub")} />; }
+    else if (mode === "hold" && lostFor > grace) { ms = s ? remainingAt(s, lostSince.current + grace + off) : frozen.current; overlay = <Lost title={t("syncLost")} sub={t("syncLostSub")} />; }
     else if (mode !== "hold") overlay = <div data-testid="display-sync-warning-banner" className="absolute top-0 inset-x-0 bg-[#DC2626] text-white text-center py-2 font-bold tracking-[0.2em] uppercase text-sm tt-pulse">{t("syncLost")}</div>;
   }
   const p = config.profile;
   return (
-    <div className="fixed inset-0 bg-black tt-nocursor select-none" data-testid="screen-page" data-master-id={screen.master.id} data-rev={screen.rev} data-sync-accuracy={sock.accRef.current ?? ""}>
-      <CountdownView profile={p} ms={ms} status={s?.status} durationMs={s?.duration_ms} blackout={black || s?.blackout}
+    <div className="fixed inset-0 bg-black tt-nocursor select-none" data-testid="screen-page" data-master-id={screen.master.id} data-rev={screen.rev} data-link={viaDirect ? "direct" : "registry"} data-sync-accuracy={link.accRef.current ?? ""}>
+      <CountdownView profile={p} ms={ms} status={s?.status} durationMs={s?.duration_ms} blackout={black || s?.blackout || screen.blackout}
         eventName={config.master.event_name} logoSrc={assetUrl(base, p.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(base, p.club_logo_url)} overlay={overlay} />
+      {viaDirect && <div data-testid="screen-direct-indicator" title={t("directFallback")} className="absolute bottom-2 right-3 text-[10px] font-bold uppercase tracking-[0.25em] text-white/30">direct</div>}
       {identify && <IdentifyScreen me={{ name: me.name, short_code: screen.short_code }} color={identify.color} />}
     </div>
   );

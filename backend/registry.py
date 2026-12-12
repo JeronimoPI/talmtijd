@@ -5,6 +5,7 @@ The registry never runs a countdown itself: it relays the authoritative snapshot
 """
 import asyncio
 import hashlib
+import hmac
 import logging
 import secrets
 import time
@@ -29,6 +30,11 @@ def token_hash(tok: str) -> str:
     return hashlib.sha256(tok.encode()).hexdigest()
 
 
+def direct_key(secret: str, sid: str, mid: str, rev: int) -> str:
+    """Per-assignment credential for the direct Master fallback; changes with every assignment revision."""
+    return hmac.new(secret.encode(), f"{sid}|{mid}|{rev}".encode(), hashlib.sha256).hexdigest()[:40]
+
+
 class AnnounceIn(BaseModel):
     uuid: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
     name: str = Field(min_length=1, max_length=60)
@@ -46,10 +52,20 @@ class ScreenPatch(BaseModel):
     group: Optional[str] = Field(None, max_length=40)
     master_id: Optional[str] = None
     identify_color: Optional[str] = Field(None, max_length=9)
+    blackout: Optional[bool] = None
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class GroupAction(BaseModel):
+    action: str = Field(description="assign|unassign|blackout|show|identify|identify_off|approve")
+    master_id: Optional[str] = None
 
 
 class ScreenAction(BaseModel):
-    action: str = Field(description="approve|reject|block|unblock|identify|identify_off|unassign|refresh|restart_kiosk|reboot")
+    action: str = Field(description="approve|reject|block|unblock|identify|identify_off|unassign|blackout|show|refresh|restart_kiosk|reboot")
 
 
 class BulkIn(BaseModel):
@@ -119,8 +135,12 @@ class Registry:
         mid = doc.get("master_id") if doc["status"] == "approved" else None
         self.assign[sid] = (doc["status"], mid, doc.get("rev", 0))
         m = await self.master_info(mid) if mid else None
+        direct = None
+        if m and not m.get("local") and m.get("address") and self.c.settings.get("master_join_key"):
+            direct = {"url": m["address"], "key": direct_key(self.c.settings["master_join_key"], sid, mid, doc.get("rev", 0))}
         await self.send(ws, {"type": "screen", "id": sid, "name": doc["name"], "short_code": doc["short_code"],
                              "status": doc["status"], "rev": doc.get("rev", 0), "identify_color": doc.get("identify_color"),
+                             "blackout": bool(doc.get("blackout")), "group": doc.get("group") or "", "direct": direct,
                              "master": {"id": mid, "name": m.get("name"), "discipline": m.get("discipline")} if m else None})
         if mid:
             s = self.c.settings
@@ -181,7 +201,18 @@ class Registry:
         await self.db.screens.update_one({"id": sid}, {"$set": upd})
         await self.push(sid)
         await self.refresh_counts()
+        if bump:
+            for mid in {doc.get("master_id"), upd.get("master_id", doc.get("master_id"))} - {None}:
+                await self.sync_allow(mid)
         return doc
+
+    async def sync_allow(self, mid):
+        """Tell a remote Master which screens (and revisions) may connect to it directly when the registry is down."""
+        ws = self.master_ws.get(mid)
+        if not ws:
+            return
+        docs = await self.db.screens.find({"status": "approved", "master_id": mid}, {"_id": 0, "id": 1, "rev": 1}).to_list(2000)
+        await self.send(ws, {"type": "allow", "screens": {d["id"]: d.get("rev", 0) for d in docs}})
 
     async def assign_master(self, sid, mid):
         doc = await self.db.screens.find_one({"id": sid}, {"_id": 0})
@@ -213,6 +244,8 @@ class Registry:
             await self.set_fields(sid, {"status": "pending"}, bump=True)
         elif action == "unassign":
             await self.assign_master(sid, None)
+        elif action in ("blackout", "show"):
+            await self.set_fields(sid, {"blackout": action == "blackout"})
         elif action in ("identify", "identify_off", "refresh", "restart_kiosk", "reboot"):
             ws = self.conns.get(sid)
             if not ws:
@@ -226,7 +259,10 @@ class Registry:
         logger.info("screen %s action %s", sid, action)
 
     async def remove(self, sid):
+        doc = await self.db.screens.find_one({"id": sid}, {"_id": 0, "master_id": 1}) or {}
         await self.db.screens.delete_one({"id": sid})
+        if doc.get("master_id"):
+            await self.sync_allow(doc["master_id"])
         self.assign.pop(sid, None)
         self.live.pop(sid, None)
         ws = self.conns.pop(sid, None)
@@ -358,6 +394,7 @@ class Registry:
                         upd.update({k: str(msg[k])[:60] for k in ("name", "discipline") if msg.get(k)})
                     await self.db.masters.update_one({"id": mid}, {"$set": {**upd, "ip": ip, "last_seen": self.c.iso_now()}})
                     await self.push_all()
+                    await self.sync_allow(mid)
                 elif t == "state" and isinstance(msg.get("state"), dict):
                     one_way = (self.master_live[mid].get("rtt_ms") or 0) / 2
                     st = msg["state"]
@@ -403,6 +440,8 @@ def build_router(reg: Registry, require_admin):
             await reg.assign_master(sid, upd.pop("master_id") or None)
         if upd.get("profile_id") and not await reg.db.profiles.find_one({"id": upd["profile_id"]}):
             raise HTTPException(400, "Unknown profile")
+        if upd.get("group") and not await reg.db.screen_groups.find_one({"id": upd["group"]}):
+            raise HTTPException(400, "Unknown group")
         if upd:
             await reg.set_fields(sid, upd)
         return {"ok": True}
@@ -468,6 +507,68 @@ def build_router(reg: Registry, require_admin):
                 await ws.close()
         return {"ok": True}
 
+    @r.get("/registry/groups", tags=["registry"], summary="Schermgroepen met leden")
+    async def groups(_=Depends(require_admin)):
+        docs = await reg.db.screen_groups.find({}, {"_id": 0}).sort("created_at", 1).to_list(200)
+        screens = await reg.db.screens.find({"group": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "group": 1, "blackout": 1, "master_id": 1}).to_list(2000)
+        for g in docs:
+            mem = [d for d in screens if d.get("group") == g["id"]]
+            g["count"] = len(mem)
+            g["online"] = sum(1 for d in mem if d["id"] in reg.conns)
+            g["blackout"] = bool(mem) and all(d.get("blackout") for d in mem)
+            masters = {d.get("master_id") for d in mem}
+            g["master_id"] = masters.pop() if len(masters) == 1 else (None if not mem else "mixed")
+        return docs
+
+    @r.post("/registry/groups", tags=["registry"])
+    async def create_group(body: GroupIn, _=Depends(require_admin)):
+        name = body.name.strip()
+        if await reg.db.screen_groups.find_one({"name": name}):
+            raise HTTPException(409, "group_exists")
+        doc = {"id": "G-" + secrets.token_hex(4), "name": name, "created_at": reg.c.iso_now()}
+        await reg.db.screen_groups.insert_one(dict(doc))
+        return doc
+
+    @r.patch("/registry/groups/{gid}", tags=["registry"])
+    async def rename_group(gid: str, body: GroupIn, _=Depends(require_admin)):
+        if await reg.db.screen_groups.find_one({"name": body.name.strip(), "id": {"$ne": gid}}):
+            raise HTTPException(409, "group_exists")
+        res = await reg.db.screen_groups.update_one({"id": gid}, {"$set": {"name": body.name.strip()}})
+        if not res.matched_count:
+            raise HTTPException(404, "Group not found")
+        return {"ok": True}
+
+    @r.delete("/registry/groups/{gid}", tags=["registry"], summary="Groep verwijderen (schermen blijven bestaan)")
+    async def delete_group(gid: str, _=Depends(require_admin)):
+        await reg.db.screens.update_many({"group": gid}, {"$set": {"group": ""}})
+        await reg.db.screen_groups.delete_one({"id": gid})
+        return {"ok": True}
+
+    @r.post("/registry/groups/{gid}/action", tags=["registry"], summary="Actie op alle schermen van een groep")
+    async def group_action(gid: str, body: GroupAction, _=Depends(require_admin)):
+        if not await reg.db.screen_groups.find_one({"id": gid}):
+            raise HTTPException(404, "Group not found")
+        if body.action not in ("assign", "unassign", "blackout", "show", "identify", "identify_off", "approve"):
+            raise HTTPException(400, "invalid action")
+        if body.action == "assign" and not body.master_id:
+            raise HTTPException(400, "master_id required")
+        done, errors = 0, {}
+        for d in await reg.db.screens.find({"group": gid}, {"_id": 0, "id": 1, "status": 1}).to_list(2000):
+            try:
+                if body.action == "assign":
+                    await reg.assign_master(d["id"], body.master_id)
+                elif body.action in ("identify", "identify_off") and d["id"] not in reg.conns:
+                    continue
+                elif body.action == "approve" and d["status"] in ("approved", "blocked"):
+                    continue
+                else:
+                    await reg.action(d["id"], body.action)
+                done += 1
+            except HTTPException as exc:
+                errors[d["id"]] = exc.detail
+        logger.info("group %s action %s: %d done, %d errors", gid, body.action, done, len(errors))
+        return {"done": done, "errors": errors}
+
     @r.websocket("/ws/screen")
     async def ws_screen(ws: WebSocket, id: str = Query(...), token: str = Query("")):
         await reg.ws_screen(ws, id[:64], token)
@@ -477,3 +578,63 @@ def build_router(reg: Registry, require_admin):
         await reg.ws_master(ws, id[:40], key)
 
     return r
+
+
+class DirectHub:
+    """Master side of the fallback: screens assigned by the registry may connect here directly while the registry is down."""
+
+    def __init__(self, db, snapshot, now_ms, secret):
+        self.db, self.snapshot, self.now_ms, self.secret = db, snapshot, now_ms, secret
+        self.allow = {}  # screen id -> assignment rev (as last told by the registry)
+        self.conns = {}  # screen id -> (ws, rev)
+
+    async def load(self):
+        doc = await self.db.settings.find_one({"id": "direct_allow"}, {"_id": 0}) or {}
+        self.allow = doc.get("screens") or {}
+
+    async def set_allow(self, screens: dict):
+        self.allow = {str(k): int(v) for k, v in screens.items()}
+        await self.db.settings.update_one({"id": "direct_allow"}, {"$set": {"screens": self.allow}}, upsert=True)
+        for sid, (ws, rev) in list(self.conns.items()):
+            if self.allow.get(sid) != rev:  # reassigned / unassigned / removed -> stop serving at once
+                await self.drop(sid, ws)
+
+    async def drop(self, sid, ws):
+        self.conns.pop(sid, None)
+        with suppress(Exception):
+            await ws.send_json({"type": "revoked"})
+            await ws.close()
+
+    async def relay(self):
+        snap = self.snapshot()
+        for sid, (ws, rev) in list(self.conns.items()):
+            with suppress(Exception):
+                await ws.send_json({"type": "state", "state": snap, "rev": rev})
+
+    async def serve(self, ws: WebSocket, sid: str, rev: int, key: str, mid: str):
+        await ws.accept()
+        ok = self.secret and self.allow.get(sid) == rev and secrets.compare_digest(key or "", direct_key(self.secret, sid, mid, rev))
+        if not ok:
+            with suppress(Exception):
+                await ws.send_json({"type": "unauthorized"})
+                await ws.close()
+            return
+        old = self.conns.get(sid)
+        if old:
+            with suppress(Exception):
+                await old[0].close()
+        self.conns[sid] = (ws, rev)
+        logger.warning("screen %s connected DIRECTLY (registry fallback, rev %s)", sid, rev)
+        with suppress(Exception):
+            await ws.send_json({"type": "state", "state": self.snapshot(), "rev": rev})
+        try:
+            while True:
+                msg = await ws.receive_json()
+                if msg.get("type") == "ping":
+                    await ws.send_json({"type": "pong", "t0": msg.get("t0"), "ts": self.now_ms()})
+        except (WebSocketDisconnect, Exception):
+            pass
+        finally:
+            if self.conns.get(sid, (None,))[0] is ws:
+                self.conns.pop(sid, None)
+                logger.info("direct screen %s disconnected", sid)

@@ -21,6 +21,9 @@ def _match(doc, query):
         if isinstance(v, dict) and "$ne" in v:
             if doc.get(k) == v["$ne"]:
                 return False
+        elif isinstance(v, dict) and "$nin" in v:
+            if doc.get(k) in v["$nin"]:
+                return False
         elif doc.get(k) != v:
             return False
     return True

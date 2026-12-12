@@ -23,7 +23,7 @@ import diagnostics as diag
 from discovery import Discovery, local_ips
 from streamdeck_service import StreamDeckService
 from updates import UpdateError, Updates
-from registry import Registry, build_router
+from registry import DirectHub, Registry, build_router
 from types import SimpleNamespace
 
 ROOT_DIR = Path(__file__).parent
@@ -288,6 +288,8 @@ class Hub:
         msg = {"type": "state", "state": timer.snapshot()}
         await asyncio.gather(*[self.send(ws, msg) for ws in list(self.controls)])
         await registry.relay(settings_cache["master_id"])
+        if direct.conns:
+            await direct.relay()
         uplink_event.set()
 
     async def broadcast_controls(self, msg: dict):
@@ -1034,6 +1036,13 @@ async def ws_control(ws: WebSocket, token: str = Query("")):
 registry = Registry(SimpleNamespace(db=db, settings=settings_cache, local_snapshot=timer.snapshot, iso_now=iso_now, now_ms=now_ms,
                                     version=VERSION, profile_defaults=PROFILE_DEFAULTS))
 hub.displays, hub.live = registry.conns, registry.live  # watchdog + diagnostics operate on registry screens
+direct = DirectHub(db, timer.snapshot, now_ms, os.environ.get("REGISTRY_JOIN_KEY", ""))
+
+
+@app.websocket("/api/ws/direct")
+async def ws_direct(ws: WebSocket, id: str = Query(...), rev: int = Query(...), key: str = Query("")):
+    """Fallback countdown stream for registry-assigned screens while the registry is unreachable."""
+    await direct.serve(ws, id[:64], rev, key, settings_cache["master_id"])
 
 
 async def registry_uplink(url: str, key: str):
@@ -1062,6 +1071,8 @@ async def registry_uplink(url: str, key: str):
                         msg = json.loads(raw)
                         if msg.get("type") == "ping":
                             await ws.send(json.dumps({"type": "pong", "t0": msg.get("t0")}))
+                        elif msg.get("type") == "allow" and isinstance(msg.get("screens"), dict):
+                            await direct.set_allow(msg["screens"])
                         elif msg.get("type") == "unauthorized":
                             logger.error("registry rejected this Master (join key / blocked)")
                 finally:
@@ -1104,6 +1115,7 @@ async def startup():
     sd_notify("READY=1")
     await registry.ensure_local_master()
     await registry.refresh_counts()
+    await direct.load()
     if os.environ.get("REGISTRY_URL") and os.environ.get("REGISTRY_JOIN_KEY"):
         app.state.uplink = asyncio.create_task(registry_uplink(os.environ["REGISTRY_URL"], os.environ["REGISTRY_JOIN_KEY"]))
     if os.environ.get("STREAMDECK_ENABLED", "1") == "1":

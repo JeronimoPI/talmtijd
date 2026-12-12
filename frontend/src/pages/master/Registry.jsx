@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { AppWindow, Ban, Check, Fingerprint, MonitorOff, Power, Radar, RefreshCw, Search, Server, ShieldCheck, Trash2, Unlink, X } from "lucide-react";
+import { AppWindow, Ban, Check, Eye, EyeOff, Fingerprint, MonitorOff, Power, Radar, RefreshCw, Search, Server, ShieldCheck, Trash2, Unlink, X } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { api, errMsg } from "../../lib/api";
 import { useMaster } from "./MasterContext";
+import { GroupsPanel } from "./GroupsPanel";
 
 const FILTERS = ["all", "new", "pending", "approved", "available", "assigned", "online", "offline", "blocked"];
 const STATUS_TONE = { pending: "bg-[#FFD000]/30 text-[#7A5B00]", approved: "bg-green-50 text-green-700", rejected: "bg-red-50 text-red-700", blocked: "bg-red-600 text-white" };
@@ -21,7 +22,7 @@ const Btn = ({ tid, title, onClick, disabled, children, tone = "" }) => (
 const NameCell = ({ d, onSave }) => {
   const [v, setV] = useState(d.name);
   useEffect(() => setV(d.name), [d.name]);
-  return <input data-testid={`screen-name-input-${d.id}`} className="tt-input !min-h-[38px] w-40" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v.trim() && v !== d.name && onSave({ name: v.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+  return <input data-testid={`screen-name-input-${d.id}`} className="tt-input !min-h-[38px] w-40 min-w-[10rem]" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v.trim() && v !== d.name && onSave({ name: v.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
 };
 
 const MastersPanel = ({ masters, reload, settings }) => {
@@ -74,12 +75,15 @@ export default function Registry() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState([]);
   const [bulkMaster, setBulkMaster] = useState("");
+  const [bulkGroup, setBulkGroup] = useState("");
+  const [groups, setGroups] = useState([]);
 
-  const loadMasters = useCallback(async () => setMasters((await api.get("/registry/masters")).data), []);
+  const loadGroups = useCallback(async () => setGroups((await api.get("/registry/groups")).data), []);
+  const loadMasters = useCallback(async () => { setMasters((await api.get("/registry/masters")).data); await loadGroups(); }, [loadGroups]);
   const findDisplays = useCallback(async () => { await api.get("/registry/screens").then((r) => r.data).catch(() => null); await loadDisplays(); }, [loadDisplays]);
   useEffect(() => { loadMasters(); findDisplays(); const iv = setInterval(loadMasters, 3000); return () => clearInterval(iv); }, [loadMasters, findDisplays]);
 
-  const run = async (fn, ok) => { try { await fn(); if (ok) toast.success(ok); await loadDisplays(); } catch (e) { toast.error(errMsg(e)); } };
+  const run = async (fn, ok) => { try { await fn(); if (ok) toast.success(ok); await loadDisplays(); } catch (e) { toast.error(errMsg(e)); } loadGroups().catch(() => {}); };
   const patch = (id, body) => run(() => api.patch(`/registry/screens/${id}`, body), t("saved"));
   const act = (id, action) => {
     if ((action === "reboot" || action === "restart_kiosk") && !window.confirm(t(action === "reboot" ? "confirmReboot" : "confirmKiosk"))) return;
@@ -91,7 +95,7 @@ export default function Registry() {
     run(async () => { const { data } = await api.post("/registry/screens/bulk", { ids: sel, action, master_id: bulkMaster || null }); if (Object.keys(data.errors).length) toast.error(`${Object.keys(data.errors).length} ${t("failed")}`); setSel([]); }, t("saved"));
   };
 
-  const list = useMemo(() => screens.filter((d) => match(d, filter) && (!q || `${d.name} ${d.id} ${d.short_code} ${d.ip}`.toLowerCase().includes(q.toLowerCase()))), [screens, filter, q]);
+  const list = useMemo(() => screens.filter((d) => match(d, filter) && (!q || `${d.name} ${d.id} ${d.short_code} ${d.ip} ${groups.find((g) => g.id === d.group)?.name || ""}`.toLowerCase().includes(q.toLowerCase()))), [screens, filter, q, groups]);
   const pending = screens.filter((d) => d.status === "pending");
   const activeMasters = masters.filter((m) => !m.blocked).map((m, _, all) => ({ ...m, name: all.filter((x) => x.name === m.name).length > 1 ? `${m.name} · ${m.id}` : m.name }));
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -150,6 +154,10 @@ export default function Registry() {
               </select>
               <button data-testid="bulk-assign" className="tt-btn tt-btn-light tt-btn-sm" disabled={!bulkMaster} onClick={() => bulk("assign")}>{t("assign")}</button>
               <button data-testid="bulk-unassign" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => bulk("unassign")}>{t("unassign")}</button>
+              <select data-testid="bulk-group-select" className="tt-input !min-h-[40px] !w-44 text-[#0B1528]" value={bulkGroup} onChange={(e) => setBulkGroup(e.target.value)}>
+                <option value="">{t("noGroup")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+              <button data-testid="bulk-set-group" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => run(async () => { await Promise.all(sel.map((id) => api.patch(`/registry/screens/${id}`, { group: bulkGroup }))); setSel([]); }, t("saved"))}>{t("setGroup")}</button>
               <button data-testid="bulk-identify" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => bulk("identify")}>{t("identify")}</button>
               <button data-testid="bulk-block" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => bulk("block")}>{t("block")}</button>
               <button data-testid="bulk-remove" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => bulk("remove")}><Trash2 className="w-4 h-4 text-red-600" /></button>
@@ -166,7 +174,7 @@ export default function Registry() {
               <table className="w-full text-sm" data-testid="screens-table">
                 <thead><tr className="text-left">
                   <th className="px-3 py-3 border-b border-[#E2E8F0]"><input type="checkbox" data-testid="screen-select-all" checked={sel.length > 0 && sel.length === list.length} onChange={(e) => setSel(e.target.checked ? list.map((d) => d.id) : [])} /></th>
-                  {["name", "id", "authStatus", "status", "assignedMaster", "profile", "ip", "deviceType", "resolution", "latency", "syncAcc", "lastContact", "watchdog", "actions"].map((c) => <th key={c} className="tt-eyebrow px-3 py-3 whitespace-nowrap border-b border-[#E2E8F0]">{t(c)}</th>)}
+                  {["name", "id", "authStatus", "status", "assignedMaster", "group", "profile", "ip", "deviceType", "resolution", "latency", "syncAcc", "lastContact", "watchdog", "actions"].map((c) => <th key={c} className="tt-eyebrow px-3 py-3 whitespace-nowrap border-b border-[#E2E8F0]">{t(c)}</th>)}
                 </tr></thead>
                 <tbody>
                   {list.map((d) => (
@@ -174,16 +182,21 @@ export default function Registry() {
                       <td className="px-3 py-2"><input type="checkbox" data-testid={`screen-select-${d.id}`} checked={sel.includes(d.id)} onChange={() => toggle(d.id)} /></td>
                       <td className="px-3 py-2"><NameCell d={d} onSave={(b) => patch(d.id, b)} /></td>
                       <td className="px-3 py-2 font-mono text-xs whitespace-nowrap"><b>{d.short_code}</b><div className="text-[#5A6E85]">{d.id.slice(0, 8)}…</div></td>
-                      <td className="px-3 py-2"><span data-testid={`screen-auth-${d.id}`} className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${STATUS_TONE[d.status]}`}>{t(d.status)}</span></td>
+                      <td className="px-3 py-2"><span data-testid={`screen-auth-${d.id}`} className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${STATUS_TONE[d.status]}`}>{t(d.status)}</span>{d.blackout && <span data-testid={`screen-blackout-badge-${d.id}`} className="ml-1 px-2 py-1 rounded-full text-xs font-bold uppercase bg-[#0B1528] text-white">{t("blackedOut")}</span>}</td>
                       <td className="px-3 py-2"><span data-testid={`screen-online-${d.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold"><span className={`w-2 h-2 rounded-full ${d.online ? "bg-green-500" : "bg-red-500"}`} />{d.online ? t("online") : t("offline")}</span></td>
                       <td className="px-3 py-2">
-                        <select data-testid={`screen-master-select-${d.id}`} disabled={d.status !== "approved"} className="tt-input !min-h-[38px] w-48" value={d.master_id || ""} onChange={(e) => patch(d.id, { master_id: e.target.value || null })}>
+                        <select data-testid={`screen-master-select-${d.id}`} disabled={d.status !== "approved"} className="tt-input !min-h-[38px] w-48 min-w-[12rem]" value={d.master_id || ""} onChange={(e) => patch(d.id, { master_id: e.target.value || null })}>
                           <option value="">{t("unassignedOpt")}</option>
                           {activeMasters.map((m) => <option key={m.id} value={m.id}>{m.name}{m.online ? "" : ` (${t("offline")})`}</option>)}
                         </select>
                       </td>
                       <td className="px-3 py-2">
-                        <select data-testid={`screen-profile-select-${d.id}`} className="tt-input !min-h-[38px] w-36" value={d.profile_id || ""} onChange={(e) => patch(d.id, { profile_id: e.target.value || null })}>
+                        <select data-testid={`screen-group-select-${d.id}`} className="tt-input !min-h-[38px] w-40 min-w-[10rem]" value={d.group || ""} onChange={(e) => patch(d.id, { group: e.target.value })}>
+                          <option value="">{t("noGroup")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
+                      </td>
+                      <td className="px-3 py-2">
+                        <select data-testid={`screen-profile-select-${d.id}`} className="tt-input !min-h-[38px] w-36 min-w-[9rem]" value={d.profile_id || ""} onChange={(e) => patch(d.id, { profile_id: e.target.value || null })}>
                           <option value="">{t("default")}</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </select>
                       </td>
@@ -199,6 +212,7 @@ export default function Registry() {
                           {d.status !== "approved" && d.status !== "blocked" && <Btn tid={`screen-approve-${d.id}`} title={t("approve")} onClick={() => act(d.id, "approve")} tone="!border-[#FF5E1A]"><Check className="w-4 h-4 text-[#E64C09]" /></Btn>}
                           {d.status === "pending" && <Btn tid={`screen-reject-${d.id}`} title={t("reject")} onClick={() => act(d.id, "reject")}><X className="w-4 h-4" /></Btn>}
                           {d.master_id && <Btn tid={`screen-unassign-${d.id}`} title={t("unassign")} onClick={() => act(d.id, "unassign")}><Unlink className="w-4 h-4" /></Btn>}
+                          <Btn tid={`screen-blackout-${d.id}`} title={d.blackout ? t("screenShow") : t("screenBlackout")} onClick={() => act(d.id, d.blackout ? "show" : "blackout")} tone={d.blackout ? "!bg-[#0B1528] !border-[#0B1528]" : ""}>{d.blackout ? <Eye className="w-4 h-4 text-white" /> : <EyeOff className="w-4 h-4" />}</Btn>
                           <Btn tid={`screen-identify-${d.id}`} title={t("identify")} disabled={!d.online} onClick={() => act(d.id, "identify")}><Fingerprint className="w-4 h-4" /></Btn>
                           <Btn tid={`screen-identify-off-${d.id}`} title={t("identifyOff")} disabled={!d.online} onClick={() => act(d.id, "identify_off")}><X className="w-4 h-4 text-[#5A6E85]" /></Btn>
                           <Btn tid={`screen-refresh-${d.id}`} title={t("refresh")} disabled={!d.online} onClick={() => act(d.id, "refresh")}><RefreshCw className="w-4 h-4" /></Btn>
@@ -215,7 +229,10 @@ export default function Registry() {
             </div>
           )}
         </div>
-        <MastersPanel masters={masters} reload={loadMasters} settings={settings} />
+        <div className="space-y-5">
+          <GroupsPanel groups={groups} masters={activeMasters} reload={() => { loadGroups().catch(() => {}); loadDisplays(); }} />
+          <MastersPanel masters={masters} reload={loadMasters} settings={settings} />
+        </div>
       </div>
     </div>
   );
