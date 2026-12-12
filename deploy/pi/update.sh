@@ -9,7 +9,7 @@ if [[ "$ROLE" == "master" ]]; then
   rsync -a --delete "$SRC_DIR/backend/" /opt/talmtijd/backend/
   cp /tmp/talmtijd.env /opt/talmtijd/backend/.env
   [[ -d "$SRC_DIR/frontend/build" ]] && rsync -a --delete "$SRC_DIR/frontend/build/" /opt/talmtijd/frontend/
-  /opt/talmtijd/venv/bin/pip install -q fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck
+  /opt/talmtijd/venv/bin/pip install -q fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck psutil
   systemctl restart talmtijd.service
 fi
 install -m 755 "$SRC_DIR/deploy/pi/kiosk.sh" /usr/local/bin/talmtijd-kiosk

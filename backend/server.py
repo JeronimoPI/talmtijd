@@ -12,25 +12,37 @@ from pathlib import Path
 from typing import List, Optional
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
-from motor.motor_asyncio import AsyncIOMotorClient
+from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
+import diagnostics as diag
+from discovery import Discovery, local_ips
 from streamdeck_service import StreamDeckService
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
-VERSION = "1.0.0"
-mongo_url = os.environ["MONGO_URL"]
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ["DB_NAME"]]
+VERSION = "1.1.0"
+HTTP_PORT = int(os.environ.get("PORT", "8001"))
+DATA_DIR = Path(os.environ.get("DATA_DIR", str(ROOT_DIR)))
+if os.environ.get("STORAGE") == "file":
+    from filestore import FileDB
+
+    client = None
+    db = FileDB(DATA_DIR / "talmtijd-data.json")
+    STORAGE = "file"
+else:
+    from motor.motor_asyncio import AsyncIOMotorClient
+
+    client = AsyncIOMotorClient(os.environ["MONGO_URL"])
+    db = client[os.environ["DB_NAME"]]
+    STORAGE = "mongodb"
 UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", str(ROOT_DIR / "uploads")))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+diag.setup_logging(Path(os.environ.get("LOG_DIR", str(ROOT_DIR / "logs"))))
 logger = logging.getLogger("talmtijd")
 
 app = FastAPI(
@@ -327,6 +339,7 @@ async def execute_command(cmd: str, seconds, source: str = "api") -> dict:
     if cmd in ("select", "set"):
         await save_settings({"duration_ms": timer.duration_ms})
     logger.info("command %s %s from %s", cmd, seconds, source)
+    diag.record_command(cmd, seconds, source)
     await hub.broadcast_state()
     return timer.snapshot()
 
@@ -392,7 +405,90 @@ async def health():
 async def info():
     s = settings_cache
     return {"app": "talmtijd", "master_id": s["master_id"], "master_name": s["master_name"],
-            "event_name": s["event_name"], "language": s["language"], "version": VERSION, "server_ts": now_ms()}
+            "event_name": s["event_name"], "language": s["language"], "version": VERSION, "server_ts": now_ms(),
+            "device_role": s.get("device_role", "master")}
+
+
+class RoleIn(BaseModel):
+    role: str = Field(pattern="^(master|client)$")
+
+
+def is_local(request: Request) -> bool:
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1", "localhost") and not request.headers.get("x-forwarded-for")
+
+
+@api.post("/device/role", tags=["system"], summary="Rol van dit apparaat (alleen lokaal of met pincode)")
+async def set_device_role(body: RoleIn, request: Request, authorization: Optional[str] = Header(None)):
+    authed = authorization and authorization.lower().startswith("bearer ") and await token_valid(authorization[7:])
+    if not (is_local(request) or authed):
+        raise HTTPException(403, "Only from this device or with admin login")
+    await save_settings({"device_role": body.role})
+    logger.info("device role set to %s", body.role)
+    return {"device_role": body.role}
+
+
+def own_beacon():
+    s = settings_cache
+    if not s or s.get("device_role", os.environ.get("DEFAULT_DEVICE_ROLE", "master")) != "master":
+        return None
+    return {"master_id": s["master_id"], "master_name": s["master_name"], "event_name": s["event_name"], "version": VERSION}
+
+
+@api.get("/discovery/masters", tags=["discovery"], summary="Masters gevonden op het lokale netwerk")
+async def discovered_masters(request: Request):
+    peers = [p for p in (discovery.list() if discovery else []) if not p.get("self")]
+    me = own_beacon()
+    if me:
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or f"localhost:{HTTP_PORT}"
+        alt = [f"http://{ip}:{HTTP_PORT}" for ip in local_ips()]
+        peers.insert(0, {**me, "ip": host.split(":")[0], "url": f"{proto}://{host}", "alt_urls": alt, "self": True, "age_s": 0, "port": HTTP_PORT})
+    ids = [p["master_id"] for p in peers]
+    for p in peers:
+        p["duplicate_id"] = ids.count(p["master_id"]) > 1
+    return {"masters": peers, "this_device_role": settings_cache.get("device_role", "master")}
+
+
+@api.get("/diagnostics", tags=["diagnostics"], summary="Systeem- en schermgezondheid")
+async def get_diagnostics(_=Depends(require_auth)):
+    t0 = time.perf_counter()
+    try:
+        await db.command("ping")
+        db_info = {"ok": True, "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "backend": STORAGE}
+    except Exception as exc:
+        db_info = {"ok": False, "error": str(exc), "backend": STORAGE}
+    displays = await list_displays_data()
+    health = [{"id": d["id"], "name": d.get("name"), "online": d.get("online"), "ip": d.get("ip"), "latency_ms": d.get("latency_ms"),
+               "sync_accuracy_ms": d.get("sync_accuracy_ms"), "last_contact": d.get("last_contact") or d.get("last_seen"),
+               "uptime_s": d.get("uptime_s"), "issues": diag.display_issues(d)} for d in displays]
+    online = [h for h in health if h["online"]]
+    syncs = [h["sync_accuracy_ms"] for h in online if h["sync_accuracy_ms"] is not None]
+    lats = [h["latency_ms"] for h in online if h["latency_ms"] is not None]
+    return {
+        "version": VERSION, "master_id": settings_cache.get("master_id"), "device_role": settings_cache.get("device_role", "master"),
+        "system": diag.system_info(str(DATA_DIR)), "database": db_info, "network": {"ips": local_ips(), "http_port": HTTP_PORT,
+        "discovery_error": discovery.error if discovery else "not started", "peers": discovery.list() if discovery else []},
+        "connections": {"displays": len(hub.displays), "controls": len(hub.controls)}, "streamdeck": sd_status(),
+        "timer": timer.snapshot(),
+        "displays": {"total": len(health), "online": len(online), "worst_sync_ms": max(syncs) if syncs else None,
+                     "avg_latency_ms": round(sum(lats) / len(lats), 1) if lats else None,
+                     "with_issues": sum(1 for h in health if h["issues"]), "items": health},
+        "commands": list(diag.COMMANDS)[:50],
+    }
+
+
+@api.get("/diagnostics/logs", tags=["diagnostics"])
+async def get_logs(level: str = "", q: str = "", limit: int = 300, _=Depends(require_auth)):
+    order = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+    min_i = order.index(level.upper()) if level.upper() in order else 0
+    rows = [r for r in diag.LOG_BUFFER if order.index(r["level"]) >= min_i and (not q or q.lower() in r["message"].lower())]
+    return {"logs": rows[-min(limit, 1500):]}
+
+
+@api.get("/diagnostics/logs/download", tags=["diagnostics"], response_class=PlainTextResponse)
+async def download_logs(_=Depends(require_auth)):
+    return "\n".join(f"{r['ts']} {r['level']:<8} {r['logger']}: {r['message']}" for r in diag.LOG_BUFFER)
 
 
 login_fails = {"count": 0, "locked_until": 0.0}
@@ -432,8 +528,8 @@ async def get_state():
 
 
 @api.post("/timer/command", tags=["timer"], summary="Klokcommando uitvoeren")
-async def timer_command(body: CommandIn, _=Depends(require_auth)):
-    return await execute_command(body.command, body.seconds, "api")
+async def timer_command(body: CommandIn, who=Depends(require_auth)):
+    return await execute_command(body.command, body.seconds, "console" if who == "session" else "api")
 
 
 @api.get("/settings", tags=["settings"])
@@ -729,11 +825,12 @@ if STATIC_DIR and Path(STATIC_DIR).is_dir():
         return FileResponse(Path(STATIC_DIR) / "index.html")
 
 sd: Optional[StreamDeckService] = None
+discovery: Optional[Discovery] = None
 
 
 @app.on_event("startup")
 async def startup():
-    global sd
+    global sd, discovery
     await db.sessions.create_index("token")
     await db.displays.create_index("id", unique=True)
     await db.profiles.create_index("id", unique=True)
@@ -743,6 +840,10 @@ async def startup():
     if os.environ.get("STREAMDECK_ENABLED", "1") == "1":
         sd = StreamDeckService(asyncio.get_running_loop(), timer.snapshot, lambda: layouts_cache, display_counts, execute_command)
         sd.start()
+    if os.environ.get("DISCOVERY_ENABLED", "1") == "1":
+        discovery = Discovery(own_beacon, HTTP_PORT)
+        await discovery.start()
+    logger.info("Talmtijd %s started (storage=%s, role=%s, master_id=%s)", VERSION, STORAGE, settings_cache.get("device_role", "master"), settings_cache.get("master_id"))
 
 
 @app.on_event("shutdown")
@@ -750,4 +851,7 @@ async def shutdown():
     app.state.tick.cancel()
     if sd:
         sd.stop()
-    client.close()
+    if discovery:
+        discovery.stop()
+    if client:
+        client.close()

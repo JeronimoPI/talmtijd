@@ -5,6 +5,7 @@ import { useSyncSocket } from "../hooks/useSyncSocket";
 import { useI18n } from "../lib/i18n";
 import { BACKEND, assetUrl, loadClient, saveClient, wsUrl } from "../lib/api";
 import { formatTime, phaseOf, remainingAt } from "../lib/time";
+import { fetchMasters } from "../lib/discovery";
 
 const VERSION = "1.0.0";
 const LOST_AFTER_MS = 3000;
@@ -100,6 +101,23 @@ export default function Display() {
     return () => clearInterval(iv);
   }, [sock.offsetRef, sock.lastMsgRef]);
 
+  // Master unreachable: look for the paired Master ID on the network (it may have a new IP)
+  const [refinding, setRefinding] = useState(false);
+  useEffect(() => {
+    if (sock.connected || !client.master_id || removed) { setRefinding(false); return undefined; }
+    const iv = setInterval(async () => {
+      setRefinding(true);
+      const sources = [...new Set([window.location.origin, BACKEND])].filter((s) => s !== client.master_url);
+      const found = (await Promise.all(sources.map((s) => fetchMasters(s)))).flat()
+        .find((m) => m.master_id === client.master_id && m.url !== client.master_url && !m.duplicate_id);
+      if (found) {
+        saveClient({ ...loadClient(), master_url: found.url });
+        window.location.reload();
+      }
+    }, 10000);
+    return () => clearInterval(iv);
+  }, [sock.connected, client.master_id, client.master_url, removed]);
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "f" || e.key === "F") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
@@ -161,6 +179,7 @@ export default function Display() {
       {removed && <Overlay testId="display-removed" title={t("removedScreen")} sub={t("removedSub")} tone="yellow" full />}
       {wrongMaster && <Overlay testId="display-wrong-master" title={t("wrongMaster")} sub={t("wrongMasterSub")} full />}
       {identifyUntil > now && <IdentifyScreen name={d.name || client.name || client.display_id} id={client.display_id} />}
+      {refinding && <div data-testid="display-refinding-indicator" className="absolute bottom-2 right-3 text-xs text-white/50 tracking-[0.2em] uppercase">{t("refinding")}</div>}
       <div className="absolute top-0 left-0 w-16 h-16" onClick={cornerTap} data-testid="display-setup-corner" />
     </div>
   );

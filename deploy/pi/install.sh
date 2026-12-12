@@ -55,7 +55,7 @@ if [[ "$ROLE" == "master" ]]; then
   rsync -a --delete --exclude node_modules "$SRC_DIR/backend/" "$APP_DIR/backend/"
   python3 -m venv "$APP_DIR/venv"
   "$APP_DIR/venv/bin/pip" install --upgrade pip
-  "$APP_DIR/venv/bin/pip" install fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck
+  "$APP_DIR/venv/bin/pip" install fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck psutil
 
   cat > "$APP_DIR/backend/.env" <<EOF
 MONGO_URL=mongodb://127.0.0.1:27017

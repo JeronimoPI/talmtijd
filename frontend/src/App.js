@@ -12,6 +12,7 @@ import Displays from "./pages/master/Displays";
 import Profiles from "./pages/master/Profiles";
 import StreamDeck from "./pages/master/StreamDeck";
 import Settings from "./pages/master/Settings";
+import Diagnostics from "./pages/master/Diagnostics";
 
 function App() {
   return (
@@ -28,6 +29,7 @@ function App() {
             <Route path="profiles" element={<Profiles />} />
             <Route path="streamdeck" element={<StreamDeck />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="diagnostics" element={<Diagnostics />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

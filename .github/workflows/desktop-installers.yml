@@ -1,0 +1,39 @@
+name: Desktop installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: npm install -g yarn
+      - run: choco install innosetup -y
+      - run: ./deploy/desktop/build_windows.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Talmtijd-Windows
+          path: deploy/desktop/Output/Talmtijd-Setup.exe
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: npm install -g yarn
+      - run: bash deploy/desktop/build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Talmtijd-macOS
+          path: dist/Talmtijd.dmg
