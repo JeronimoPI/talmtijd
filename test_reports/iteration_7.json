@@ -1,0 +1,25 @@
+{
+  "summary": "Frontend-only test of the custom element layout ('Indeling') and the smooth progress bar. Profiles page (/master/profiles, PIN 1234), tested on a TEST_layout copy of the jury profile. In auto mode the preview has no display-custom-layout and no layout rows. Switching to custom shows all 6 rows (layout-element-*) with x/y/size sliders, layout-progress-width, per-element reset buttons and reset-all. Moving the sliders with the keyboard updated the preview live: title left/top went from 50%/9% to 30%/19%, the time font shrank, and the bar width became 60%. layout-reset-title restored 50%/9%. Switching off show_title dims the title row (opacity-50) and shows 'uitgeschakeld bij Elementen'. Saving persisted layout_mode=custom and the layout values (checked with GET /api/profiles), and they were still there after a reload. /screen (TEST_it7_screen, approved and assigned to M-8DE18E with the TEST_layout profile) rendered display-custom-layout at the saved positions. When the profile was saved through the API, the title moved from 35% to 70% live. Switching the screen to jury (auto) removed the custom layout, and the countdown ran normally (1:00 -> 0:59). Progress bar: the scaleX value changes every animation frame (12/12 distinct samples at 80 ms, rAF trace monotonic on /screen for both start and resume). It freezes when paused and jumps to scaleX(1) on reset. The Control page preview still renders. No console errors. One minor glitch was found in the preview simulation.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProgressBar (profile preview Start)", "issue": "When Start is clicked in the preview, the bar jumps about 1.5 s ahead for one tick and then snaps back. Samples: paused 0.75 -> 0.725 -> 0.7487. Cause: the preview's first running render passes the same ms as the paused value, so base.current is not reset. Its 'at' timestamp is still from the old pause, and elapsed is capped at 1500 ms, so the bar extrapolates 1.5 s at once. The same thing can happen on /screen if a running state arrives with an unchanged ms. In my /screen traces start and resume were monotonic, because ms is recomputed every 100 ms. Fix: also reset base when 'running' changes, e.g. track it in the ref: if (base.current.ms !== ms || base.current.running !== running) base.current = { ms, running, at: performance.now() }.", "selector": "[data-testid=profile-preview-clock] [data-testid=display-progress-bar]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Profiles > Indeling", "issues": ["Custom positions can overlap freely: the title and event move independently, and nothing snaps them or warns. Acceptable, but consider a hint."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": ["Optional (LOW): in ProgressBar.jsx, reset the extrapolation base when 'running' toggles, so the bar does not jump 1.5 s ahead on Start in the preview."],
+  "critical_code_review_comments": [
+    "ProgressBar: base.current is mutated during render. This works, but in StrictMode or with concurrent rendering, a render that is thrown away can still change the ref. Consider useLayoutEffect.",
+    "LayoutEditor uses the native <select> through the shared Form Select. This is consistent with the rest of the app."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped)", "frontend": "97% (all requested checks pass; one LOW preview glitch)"},
+  "seed_data_creation": "None kept. The TEST_layout profile (8e5aea38b8) and the TEST_it7_screen and TEST_it7_b screens were deleted by id. The jury profile was never modified and is still layout_mode 'auto'; all 6 profiles are auto. Timer reset (stopped, 60 s). The user's 'Hallokes scherm' was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use a TEST_ copy of a profile (POST /api/profiles) for layout tests. Screens were approved and assigned through the API (action approve plus PATCH master_id M-8DE18E and profile_id), not through the Schermen UI. To check smoothness, record display-progress-bar.firstElementChild.style.transform with requestAnimationFrame."
+}

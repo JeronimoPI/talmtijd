@@ -33,6 +33,16 @@ const LogoUpload = ({ label, value, onChange, testId }) => {
   );
 };
 
+const CHECKER = { backgroundColor: "#8A94A6", backgroundImage: "linear-gradient(45deg,#6B7486 25%,transparent 25%,transparent 75%,#6B7486 75%),linear-gradient(45deg,#6B7486 25%,transparent 25%,transparent 75%,#6B7486 75%)", backgroundSize: "24px 24px", backgroundPosition: "0 0,12px 12px" };
+
+const StreamHint = ({ t }) => (
+  <div className="rounded-xl bg-[#F4F6F9] p-3 text-xs mt-2" data-testid="profile-stream-hint">
+    <div className="font-bold mb-1">{t("streamHowTo")}</div>
+    <div className="text-[#5A6E85]">{t("streamHint")}</div>
+    <pre className="mt-2 bg-[#0B1528] text-white/90 rounded-lg p-2 overflow-x-auto tt-scroll">{`${window.location.origin}/screen?name=Livestream`}</pre>
+  </div>
+);
+
 const Preview = ({ profile, eventName }) => {
   const { t } = useI18n();
   const [res, setRes] = useState("1920x1080");
@@ -54,7 +64,7 @@ const Preview = ({ profile, eventName }) => {
         {res === "custom" && <input className="tt-input !min-h-[40px] !w-32 font-mono" value={custom} onChange={(e) => setCustom(e.target.value)} />}
       </div>
       <div className="bg-[#0B1528]/5 rounded-xl p-3 flex items-center justify-center min-h-[200px]">
-        <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420 }} className="shadow-2xl">
+        <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420, ...(profile.transparent_bg ? CHECKER : {}) }} className="shadow-2xl" data-testid="profile-preview-frame">
           <CountdownView profile={profile} ms={ms} status={run ? "running" : "paused"} durationMs={60000} eventName={eventName}
             logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="profile-preview-clock" />
         </div>
@@ -80,11 +90,14 @@ const Editor = ({ p, set }) => {
       </Section>
       <Section title={t("colors")}>
         <div className="grid sm:grid-cols-2 gap-4">
-          <ColorField testId="profile-bg-color" label={t("bg")} value={p.bg_color} onChange={(v) => set("bg_color", v)} />
+          {!p.transparent_bg && <ColorField testId="profile-bg-color" label={t("bg")} value={p.bg_color} onChange={(v) => set("bg_color", v)} />}
           <ColorField testId="profile-text-color" label={t("text")} value={p.text_color} onChange={(v) => set("text_color", v)} />
           <ColorField testId="profile-warn-color" label={t("warn")} value={p.warn_color} onChange={(v) => set("warn_color", v)} />
           <ColorField testId="profile-end-color" label={t("end")} value={p.end_color} onChange={(v) => set("end_color", v)} />
         </div>
+        <ToggleRow testId="profile-transparent-bg-switch" label={t("transparentBg")} checked={p.transparent_bg} onChange={(v) => set("transparent_bg", v)} />
+        <ToggleRow testId="profile-text-shadow-switch" label={t("textShadow")} checked={p.text_shadow} onChange={(v) => set("text_shadow", v)} />
+        {p.transparent_bg && <StreamHint t={t} />}
       </Section>
       <Section title={t("typography")}>
         <div className="grid sm:grid-cols-2 gap-4">

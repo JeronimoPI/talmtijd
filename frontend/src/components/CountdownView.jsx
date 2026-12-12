@@ -29,6 +29,7 @@ const LogoBox = ({ src, h }) =>
   ) : null;
 
 const at = (el, extra = {}) => ({ position: "absolute", left: `${el.x}%`, top: `${el.y}%`, transform: "translate(-50%, -50%)", ...extra });
+const SHADOW = "0 0.03em 0.08em rgba(0,0,0,0.9), 0 0 0.25em rgba(0,0,0,0.55)";
 const TEXT = { fontFamily: FONT_STACKS["IBM Plex Sans"], textTransform: "uppercase", letterSpacing: "0.18em", lineHeight: 1.1, whiteSpace: "nowrap" };
 
 // Free layout: every element has its own position (% of screen, centre) and size (% of screen height)
@@ -79,7 +80,8 @@ export const CountdownView = ({ profile: p, ms, status, blackout, eventName, log
   const justify = p.align === "left" ? "flex-start" : p.align === "right" ? "flex-end" : "center";
 
   return (
-    <div ref={outer} className="relative w-full h-full overflow-hidden" style={{ background: blackout ? "#000" : p.bg_color }} data-testid={testId}>
+    <div ref={outer} className="relative w-full h-full overflow-hidden" data-transparent={p.transparent_bg ? "true" : undefined} data-testid={testId}
+      style={{ background: p.transparent_bg ? "transparent" : blackout ? "#000" : p.bg_color, textShadow: p.text_shadow ? SHADOW : undefined }}>
       {!blackout && W > 0 && p.layout_mode === "custom" && (
         <CustomLayout p={p} W={W} H={H} rotate={rotate} text={text} color={color} flag={flag} hide={blink && !blinkOn}
           eventName={eventName} logoSrc={logoSrc} clubLogoSrc={clubLogoSrc} ms={ms} durationMs={durationMs} status={status} phase={phase} />

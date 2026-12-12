@@ -89,6 +89,7 @@ PROFILE_DEFAULTS = {
     "show_logo": False, "logo_url": "", "club_logo_url": "", "format": "mss", "orientation": "landscape",
     "blink_warning": False, "blink_end": False, "yellow_flag": False, "end_behavior": "hold",
     "end_text": "TIJD", "show_progress": False, "layout_mode": "auto", "layout": {},
+    "transparent_bg": False, "text_shadow": False,
 }
 
 SEED_PROFILES = [
@@ -98,6 +99,9 @@ SEED_PROFILES = [
     {"id": "compact", "name": "Compact", "format": "auto", "margin_pct": 2},
     {"id": "led", "name": "LED-bord", "margin_pct": 0, "font_size_pct": 110, "font_family": "IBM Plex Sans", "font_weight": 700},
     {"id": "staand", "name": "Staand", "orientation": "portrait", "show_event": True},
+    {"id": "livestream", "name": "Livestream", "transparent_bg": True, "text_shadow": True, "show_event": True, "show_progress": True,
+     "layout_mode": "custom", "layout": {"time": {"x": 88, "y": 86, "size": 18}, "event": {"x": 88, "y": 75, "size": 3},
+                                         "progress": {"x": 88, "y": 95, "size": 1, "width": 20}}},
 ]
 
 

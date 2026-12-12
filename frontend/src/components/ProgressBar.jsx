@@ -3,8 +3,8 @@ import { useEffect, useRef } from "react";
 // Smooth progress bar: between clock updates the fill is extrapolated per animation frame (GPU transform, no re-render).
 export const ProgressBar = ({ ms, durationMs, running, color, style, testId = "display-progress-bar" }) => {
   const fill = useRef(null);
-  const base = useRef({ ms, at: performance.now() });
-  if (base.current.ms !== ms) base.current = { ms, at: performance.now() };
+  const base = useRef({ ms, running, at: performance.now() });
+  if (base.current.ms !== ms || base.current.running !== running) base.current = { ms, running, at: performance.now() };
 
   useEffect(() => {
     let raf;

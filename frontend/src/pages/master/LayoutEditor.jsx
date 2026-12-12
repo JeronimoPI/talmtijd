@@ -22,7 +22,7 @@ const ElementRow = ({ k, el, onChange, visible, t }) => (
     <div className={`grid gap-4 ${k === "progress" ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
       <Knob tid={`layout-${k}-x`} label={t("posX")} value={el.x} min={0} max={100} onChange={(v) => onChange({ ...el, x: v })} />
       <Knob tid={`layout-${k}-y`} label={t("posY")} value={el.y} min={0} max={100} onChange={(v) => onChange({ ...el, y: v })} />
-      <Knob tid={`layout-${k}-size`} label={t("size")} value={el.size} min={k === "progress" ? 0.5 : 1} max={k === "time" ? 100 : 40} step={0.5} onChange={(v) => onChange({ ...el, size: v })} />
+      <Knob tid={`layout-${k}-size`} label={t("elSize")} value={el.size} min={k === "progress" ? 0.5 : 1} max={k === "time" ? 100 : 40} step={0.5} onChange={(v) => onChange({ ...el, size: v })} />
       {k === "progress" && <Knob tid="layout-progress-width" label={t("elWidth")} value={el.width} min={10} max={100} onChange={(v) => onChange({ ...el, width: v })} />}
     </div>
   </div>

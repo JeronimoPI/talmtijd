@@ -222,6 +222,15 @@ export default function Screen() {
   const now = Date.now();
   if (identify && identify.until < now) setTimeout(() => setIdentify(null), 0);
   const active = screen?.status === "approved" && screen?.master && config;
+  const transparent = !!(active && config.profile?.transparent_bg);
+  // Livestream (OBS browser source): the page itself must not paint a background
+  useEffect(() => {
+    if (!transparent) return undefined;
+    const els = [document.documentElement, document.body];
+    const prev = els.map((e) => e.style.background);
+    els.forEach((e) => { e.style.background = "transparent"; });
+    return () => els.forEach((e, i) => { e.style.background = prev[i]; });
+  }, [transparent]);
 
   if (me.token && screen?.status === "approved" && screen?.blackout && !active) {
     return <div className="fixed inset-0 bg-black tt-nocursor" data-testid="screen-page" data-blackout="true" />;
@@ -260,7 +269,7 @@ export default function Screen() {
   }
   const p = config.profile;
   return (
-    <div className="fixed inset-0 bg-black tt-nocursor select-none" data-testid="screen-page" data-master-id={screen.master.id} data-rev={screen.rev} data-link={viaDirect ? "direct" : "registry"} data-sync-accuracy={link.accRef.current ?? ""}>
+    <div className={`fixed inset-0 tt-nocursor select-none ${p.transparent_bg ? "bg-transparent" : "bg-black"}`} data-testid="screen-page" data-master-id={screen.master.id} data-rev={screen.rev} data-link={viaDirect ? "direct" : "registry"} data-sync-accuracy={link.accRef.current ?? ""}>
       <CountdownView profile={p} ms={ms} status={s?.status} durationMs={s?.duration_ms} blackout={black || s?.blackout || screen.blackout}
         eventName={config.master.event_name} logoSrc={assetUrl(base, p.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(base, p.club_logo_url)} overlay={overlay} />
       {viaDirect && <div data-testid="screen-direct-indicator" title={t("directFallback")} className="absolute bottom-2 right-3 text-[10px] font-bold uppercase tracking-[0.25em] text-white/30">direct</div>}
