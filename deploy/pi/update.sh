@@ -12,6 +12,8 @@ if [[ "$ROLE" == "master" ]]; then
   /opt/talmtijd/venv/bin/pip install -q fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck psutil
   systemctl restart talmtijd.service
 fi
+install -D -m 755 "$SRC_DIR/deploy/pi/talmtijd_agent.py" /opt/talmtijd/agent/talmtijd_agent.py
+systemctl restart talmtijd-agent.service 2>/dev/null || true
 install -m 755 "$SRC_DIR/deploy/pi/kiosk.sh" /usr/local/bin/talmtijd-kiosk
 CHROMIUM=$(command -v chromium-browser || command -v chromium)
 sed -i "s|__CHROMIUM__|$CHROMIUM|" /usr/local/bin/talmtijd-kiosk

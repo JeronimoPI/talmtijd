@@ -12,11 +12,13 @@ const STATUS_STYLE = {
   finished: "bg-[#DC2626] text-white", stopped: "bg-[#0B1528]/10 text-[#0B1528]",
 };
 
+const FALLBACK_PROFILE = { bg_color: "#000000", text_color: "#FFFFFF", warn_color: "#FFD000", end_color: "#FF2A2A", warn_threshold_s: 15, font_family: "Chivo", font_weight: 900, font_size_pct: 100, align: "center", margin_pct: 4, format: "mss", end_behavior: "hold" };
+
 const ClockPreview = () => {
   const { t } = useI18n();
   const { state, sock, profiles, settings } = useMaster();
   const now = useNow(100);
-  const profile = profiles.find((p) => p.id === settings?.default_profile_id) || profiles[0];
+  const profile = profiles.find((p) => p.id === settings?.default_profile_id) || profiles[0] || FALLBACK_PROFILE;
   const ms = remainingAt(state, now + sock.offsetRef.current);
   return (
     <div className="tt-card overflow-hidden">

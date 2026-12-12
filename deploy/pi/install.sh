@@ -8,7 +8,7 @@ APP_DIR=/opt/talmtijd
 CONF_DIR=/etc/talmtijd
 DATA_DIR=/var/lib/talmtijd
 SRC_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-ROLE=""; MASTER_URL=""; NAME="$(hostname)"
+ROLE=""; MASTER_URL=""; NAME="$(hostname)"; REGISTRY_URL=""; JOIN_KEY=""
 RUN_USER="${SUDO_USER:-pi}"
 
 while [[ $# -gt 0 ]]; do
@@ -16,6 +16,8 @@ while [[ $# -gt 0 ]]; do
     --role) ROLE="$2"; shift 2 ;;
     --master) MASTER_URL="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
+    --registry) REGISTRY_URL="$2"; shift 2 ;;   # master: join a central Display Registry
+    --join-key) JOIN_KEY="$2"; shift 2 ;;
     *) echo "Unknown option $1"; exit 1 ;;
   esac
 done
@@ -43,6 +45,22 @@ apt-get install -y --no-install-recommends chromium-browser unclutter xdotool cu
 
 CHROMIUM=$(command -v chromium-browser || command -v chromium)
 
+# Device agent + watchdog (both roles): restarts a frozen kiosk, remote reboot from the Master
+AGENT_KEY=$(grep -s '^KEY=' "$CONF_DIR/agent.conf" | cut -d= -f2)
+[[ -n "$AGENT_KEY" ]] || AGENT_KEY=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
+printf 'KEY=%s\nPORT=8090\nHEARTBEAT_TIMEOUT=20\nBOOT_GRACE=90\nMAX_KIOSK_RESTARTS=3\nREBOOT_ON_FAIL=1\n' "$AGENT_KEY" > "$CONF_DIR/agent.conf"
+chmod 600 "$CONF_DIR/agent.conf"
+install -D -m 755 "$SRC_DIR/deploy/pi/talmtijd_agent.py" "$APP_DIR/agent/talmtijd_agent.py"
+install -m 644 "$SRC_DIR/deploy/pi/talmtijd-agent.service" /etc/systemd/system/talmtijd-agent.service
+systemctl daemon-reload
+systemctl enable --now talmtijd-agent.service
+
+# Hardware watchdog: reboots the Pi if the kernel/system hangs
+CFG=/boot/firmware/config.txt; [[ -f $CFG ]] || CFG=/boot/config.txt
+grep -q '^dtparam=watchdog=on' "$CFG" 2>/dev/null || echo 'dtparam=watchdog=on' >> "$CFG"
+mkdir -p /etc/systemd/system.conf.d
+printf '[Manager]\nRuntimeWatchdogSec=15\nRebootWatchdogSec=2min\n' > /etc/systemd/system.conf.d/talmtijd-watchdog.conf
+
 if [[ "$ROLE" == "master" ]]; then
   apt-get install -y --no-install-recommends python3 python3-venv python3-pip libhidapi-libusb0 libudev1 docker.io nodejs npm
   # MongoDB: Pi 4 (ARMv8.0) needs mongo 4.4.x; Pi 5 can run newer versions.
@@ -64,6 +82,8 @@ CORS_ORIGINS=*
 STATIC_DIR=$APP_DIR/frontend
 UPLOAD_DIR=$DATA_DIR/uploads
 STREAMDECK_ENABLED=1
+REGISTRY_URL=$REGISTRY_URL
+REGISTRY_JOIN_KEY=$JOIN_KEY
 EOF
 
   # Frontend build (empty backend URL => same origin as the Master)
@@ -79,13 +99,18 @@ EOF
   install -m 644 "$SRC_DIR/deploy/pi/99-streamdeck.rules" /etc/udev/rules.d/99-streamdeck.rules
   udevadm control --reload-rules && udevadm trigger
 
+  # Service user may restart Talmtijd itself (updates) - nothing else
+  echo "$RUN_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart talmtijd.service" > /etc/sudoers.d/talmtijd
+  chmod 440 /etc/sudoers.d/talmtijd
+  chown -R "$RUN_USER" "$APP_DIR/backend" "$APP_DIR/frontend" "$DATA_DIR"
   install -m 644 "$SRC_DIR/deploy/pi/talmtijd.service" /etc/systemd/system/talmtijd.service
   sed -i "s/__USER__/$RUN_USER/" /etc/systemd/system/talmtijd.service
   systemctl daemon-reload
   systemctl enable --now talmtijd.service
-  KIOSK_URL="http://localhost:8001/master"
+  KIOSK_URL="http://localhost:8001/master?agent_key=$AGENT_KEY"
 else
-  KIOSK_URL="${MASTER_URL%/}/display?name=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$NAME")&hostname=$(hostname)&master=${MASTER_URL%/}"
+  # Client: universal registry page; it announces itself and waits for approval + assignment
+  KIOSK_URL="${MASTER_URL%/}/screen?name=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$NAME")&agent_key=$AGENT_KEY"
 fi
 
 # Kiosk autostart (desktop session, labwc/wayfire or LXDE)

@@ -16,7 +16,8 @@ export default function Login() {
       const { data } = await api.post("/auth/login", { pin: value });
       localStorage.setItem(TOKEN_KEY, data.token);
       localStorage.setItem(ROLE_KEY, "master");
-      api.post("/device/role", { role: "master" }).catch(() => {});
+      localStorage.setItem("tt_access", data.role || "admin");
+      if (data.role === "admin") api.post("/device/role", { role: "master" }).catch(() => {});
       nav("/master");
     } catch (e) {
       setError(e?.response?.status === 429 ? "tooMany" : "wrongPin");

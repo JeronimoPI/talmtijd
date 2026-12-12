@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Settings as Cog, Stethoscope, Wifi, WifiOff } from "lucide-react";
+import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Settings as Cog, PackageOpen, Stethoscope, Wifi, WifiOff } from "lucide-react";
 import { LangToggle, Logo, SpeedLines } from "../../components/Brand";
 import { useI18n } from "../../lib/i18n";
 import { TOKEN_KEY, api } from "../../lib/api";
@@ -12,6 +12,7 @@ const TABS = [
   ["/master/streamdeck", "tabDeck", Gamepad2, "nav-streamdeck-tab"],
   ["/master/settings", "tabSettings", Cog, "nav-settings-tab"],
   ["/master/diagnostics", "tabDiag", Stethoscope, "nav-diagnostics-tab"],
+  ["/master/updates", "tabUpdates", PackageOpen, "nav-updates-tab"],
 ];
 
 const StatusChips = () => {
@@ -57,7 +58,7 @@ const Header = () => {
         <button data-testid="logout-button" onClick={logout} className="tt-btn tt-btn-light tt-btn-sm" title={t("logout")}><LogOut className="w-4 h-4" /></button>
       </div>
       <nav className="relative flex gap-1 px-2 sm:px-6 overflow-x-auto tt-scroll">
-        {TABS.map(([to, key, Icon, tid, end]) => (
+        {TABS.filter((tab) => localStorage.getItem("tt_access") !== "operator" || tab[0] === "/master").map(([to, key, Icon, tid, end]) => (
           <NavLink
             key={to} to={to} end={end} data-testid={tid}
             className={({ isActive }) => `flex items-center gap-2 px-4 py-3 text-sm font-bold uppercase tracking-[0.12em] border-b-[3px] whitespace-nowrap transition-colors ${isActive ? "border-[#FF5E1A] text-[#0B1528]" : "border-transparent text-[#5A6E85] hover:text-[#0B1528]"}`}

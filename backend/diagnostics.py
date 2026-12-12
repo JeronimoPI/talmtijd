@@ -102,6 +102,8 @@ def display_issues(d):
     if not d.get("online"):
         issues.append("offline")
         return issues
+    if (d.get("render_lag_ms") or 0) > 8000:
+        issues.append("frozen")
     if (d.get("sync_accuracy_ms") or 0) > 100:
         issues.append("sync")
     if (d.get("latency_ms") or 0) > 200:

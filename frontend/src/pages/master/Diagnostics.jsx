@@ -26,7 +26,7 @@ const Card = ({ icon: Icon, title, children, testId }) => (
   </div>
 );
 
-const ISSUE_TONE = { offline: "bg-red-100 text-red-700", sync: "bg-orange-100 text-orange-800", latency: "bg-yellow-100 text-yellow-800", stale: "bg-yellow-100 text-yellow-800" };
+const ISSUE_TONE = { frozen: "bg-red-100 text-red-700", offline: "bg-red-100 text-red-700", sync: "bg-orange-100 text-orange-800", latency: "bg-yellow-100 text-yellow-800", stale: "bg-yellow-100 text-yellow-800" };
 const LEVEL_TONE = { ERROR: "text-red-400", CRITICAL: "text-red-400", WARNING: "text-yellow-300", INFO: "text-white/80", DEBUG: "text-white/50" };
 
 const Logs = () => {
@@ -159,7 +159,7 @@ export default function Diagnostics() {
         </div>
         <div className="overflow-x-auto tt-scroll">
           <table className="w-full text-sm">
-            <thead><tr className="text-left">{["name", "status", "ip", "latency", "syncAcc", "lastContact", "uptime", "issues"].map((c) => <th key={c} className="tt-eyebrow px-3 py-2 border-b border-[#E2E8F0] whitespace-nowrap">{t(c)}</th>)}</tr></thead>
+            <thead><tr className="text-left">{["name", "status", "ip", "latency", "syncAcc", "lastContact", "uptime", "temperature", "watchdog", "issues"].map((c) => <th key={c} className="tt-eyebrow px-3 py-2 border-b border-[#E2E8F0] whitespace-nowrap">{t(c)}</th>)}</tr></thead>
             <tbody>
               {dsp.items.map((x) => (
                 <tr key={x.id} className="border-b border-[#E2E8F0] last:border-0" data-testid={`diag-display-row-${x.id}`}>
@@ -170,6 +170,8 @@ export default function Diagnostics() {
                   <td className="px-3 py-2 tabular-nums">{x.online && x.sync_accuracy_ms != null ? `±${x.sync_accuracy_ms} ms` : "–"}</td>
                   <td className="px-3 py-2 text-xs">{x.last_contact ? new Date(x.last_contact).toLocaleTimeString() : "–"}</td>
                   <td className="px-3 py-2 text-xs">{x.online ? dur(x.uptime_s) : "–"}</td>
+                  <td className="px-3 py-2 text-xs tabular-nums">{x.temperature != null ? `${x.temperature} °C` : t("na")}</td>
+                  <td className="px-3 py-2 text-xs">{x.online && x.agent ? t("agentOn") : t("browserOnly")}{x.recoveries > 0 ? ` · ${x.recoveries}× ${t("recovered")}` : ""}</td>
                   <td className="px-3 py-2">
                     {x.issues.length === 0 ? <span className="text-green-700 font-bold text-xs">OK</span> :
                       x.issues.map((i) => <span key={i} className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full mr-1 ${ISSUE_TONE[i]}`}>{t(`issue_${i}`)}</span>)}

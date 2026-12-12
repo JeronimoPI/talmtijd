@@ -1,9 +1,11 @@
 import asyncio
 import base64
 import hashlib
+import json
 import logging
 import os
 import secrets
+import socket
 import time
 import uuid
 from contextlib import suppress
@@ -20,11 +22,14 @@ from starlette.middleware.cors import CORSMiddleware
 import diagnostics as diag
 from discovery import Discovery, local_ips
 from streamdeck_service import StreamDeckService
+from updates import UpdateError, Updates
+from registry import Registry, build_router
+from types import SimpleNamespace
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HTTP_PORT = int(os.environ.get("PORT", "8001"))
 DATA_DIR = Path(os.environ.get("DATA_DIR", str(ROOT_DIR)))
 if os.environ.get("STORAGE") == "file":
@@ -149,6 +154,8 @@ class SettingsIn(BaseModel):
     sync_loss_mode: Optional[str] = None
     sync_loss_grace_s: Optional[float] = None
     default_profile_id: Optional[str] = None
+    auto_recover: Optional[bool] = None
+    screen_persistence: Optional[str] = None
 
 
 class PinChangeIn(BaseModel):
@@ -169,7 +176,19 @@ class DisplayPatch(BaseModel):
 
 
 class DisplayAction(BaseModel):
-    action: str = Field(description="identify|refresh|restart")
+    action: str = Field(description="identify|refresh|restart|restart_kiosk|reboot")
+
+
+class ApplyIn(BaseModel):
+    version: str
+    confirm: bool = False
+    force: bool = False
+
+
+class RollbackIn(BaseModel):
+    backup_id: str
+    confirm: bool = False
+    force: bool = False
 
 
 class LayoutsIn(BaseModel):
@@ -266,13 +285,16 @@ class Hub:
 
     async def broadcast_state(self):
         msg = {"type": "state", "state": timer.snapshot()}
-        await asyncio.gather(*[self.send(ws, msg) for ws in list(self.displays.values()) + list(self.controls)])
+        await asyncio.gather(*[self.send(ws, msg) for ws in list(self.controls)])
+        await registry.relay(settings_cache["master_id"])
+        uplink_event.set()
 
     async def broadcast_controls(self, msg: dict):
         await asyncio.gather(*[self.send(ws, msg) for ws in list(self.controls)])
 
 
 hub = Hub()
+uplink_event = asyncio.Event()
 settings_cache: dict = {}
 layouts_cache: dict = {}
 
@@ -298,6 +320,10 @@ async def ensure_seed():
             "duration_ms": 60_000, "created_at": iso_now(),
         }
         await db.settings.insert_one(dict(doc))
+    for key, val in (("master_join_key", secrets.token_urlsafe(18)), ("screen_persistence", "remember")):
+        if not doc.get(key):
+            doc[key] = val
+            await db.settings.update_one({"id": "master"}, {"$set": {key: val}})
     settings_cache.clear()
     settings_cache.update(doc)
     for p in SEED_PROFILES:
@@ -319,7 +345,9 @@ def device_role() -> str:
 
 
 def public_settings(s: dict) -> dict:
-    return {k: v for k, v in s.items() if k not in ("pin_hash", "pin_salt", "_id")}
+    out = {k: v for k, v in s.items() if k not in ("pin_hash", "pin_salt", "_id", "operator_pin_hash", "operator_salt")}
+    out["operator_pin_enabled"] = bool(s.get("operator_pin_hash"))
+    return out
 
 
 # ---------------- Auth ----------------
@@ -328,9 +356,16 @@ async def require_auth(authorization: Optional[str] = Header(None), x_api_key: O
         return "api"
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:]
-        if await db.sessions.find_one({"token": token}):
-            return "session"
+        sess = await db.sessions.find_one({"token": token})
+        if sess:
+            return f"session_{sess.get('role', 'admin')}"
     raise HTTPException(401, "Not authenticated")
+
+
+async def require_admin(who=Depends(require_auth)):
+    if who not in ("session_admin", "api"):
+        raise HTTPException(403, "Administrator permission required")
+    return who
 
 
 async def token_valid(token: Optional[str]) -> bool:
@@ -348,6 +383,42 @@ async def execute_command(cmd: str, seconds, source: str = "api") -> dict:
     return timer.snapshot()
 
 
+def sd_notify(msg: str):
+    """systemd watchdog ping (Type=notify, WatchdogSec)."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    with suppress(OSError, AttributeError):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        s.connect(addr)
+        s.sendall(msg.encode())
+        s.close()
+
+
+async def display_watchdog():
+    """Recover displays whose page stopped reporting or stopped rendering."""
+    if not settings_cache.get("auto_recover", True):
+        return
+    now = time.time()
+    for did, ws in list(hub.displays.items()):
+        live = hub.live.setdefault(did, {})
+        if now - live.get("_last_recovery", 0) < 30:
+            continue
+        silent = now - live.get("_last_status", now)
+        lag = live.get("render_lag_ms") or 0
+        if silent > 15:
+            logger.warning("watchdog: display %s silent for %.0fs, forcing reconnect", did, silent)
+            live.update(_last_recovery=now, recoveries=live.get("recoveries", 0) + 1, last_recovery=iso_now())
+            with suppress(Exception):
+                await ws.close()
+        elif lag > 8000:
+            logger.warning("watchdog: display %s render stalled (%d ms), reloading page", did, lag)
+            live.update(_last_recovery=now, recoveries=live.get("recoveries", 0) + 1, last_recovery=iso_now())
+            await hub.send(ws, {"type": "action", "action": "refresh"})
+
+
 async def tick_loop():
     beat = 0
     while True:
@@ -359,6 +430,9 @@ async def tick_loop():
         beat += 1
         if beat % 20 == 0:  # heartbeat 1s
             await hub.broadcast_state()
+        if beat % 100 == 0:
+            sd_notify("WATCHDOG=1")
+            await display_watchdog()
         if beat % 40 == 0 and hub.controls:
             await hub.broadcast_controls({"type": "displays", "displays": await list_displays_data()})
             await hub.broadcast_controls({"type": "streamdeck", "status": sd_status()})
@@ -366,14 +440,22 @@ async def tick_loop():
 
 # ---------------- Displays ----------------
 async def list_displays_data() -> list:
+    return await registry.list_screens()
+
+
+async def _legacy_list_displays() -> list:
     docs = await db.displays.find({}, {"_id": 0}).sort("created_at", 1).to_list(500)
     for d in docs:
         d["online"] = d["id"] in hub.displays
-        d.update(hub.live.get(d["id"], {}))
+        d.update({k: v for k, v in hub.live.get(d["id"], {}).items() if not k.startswith("_")})
     return docs
 
 
 def display_counts():
+    return registry.counts_for_local()
+
+
+def _legacy_display_counts():
     return len(hub.displays), max(len(hub.displays), int(settings_cache.get("_display_total", 0)))
 
 
@@ -392,11 +474,11 @@ async def display_config(display_id: str) -> dict:
 
 
 async def push_config(display_id: Optional[str] = None):
-    ids = [display_id] if display_id else list(hub.displays)
-    for i in ids:
-        ws = hub.displays.get(i)
-        if ws:
-            await hub.send(ws, await display_config(i))
+    await registry.ensure_local_master()
+    if display_id:
+        await registry.push(display_id)
+    else:
+        await registry.push_all()
 
 
 # ---------------- Routes ----------------
@@ -455,7 +537,7 @@ async def discovered_masters(request: Request):
 
 
 @api.get("/diagnostics", tags=["diagnostics"], summary="Systeem- en schermgezondheid")
-async def get_diagnostics(_=Depends(require_auth)):
+async def get_diagnostics(_=Depends(require_admin)):
     t0 = time.perf_counter()
     try:
         await db.command("ping")
@@ -465,7 +547,7 @@ async def get_diagnostics(_=Depends(require_auth)):
     displays = await list_displays_data()
     health = [{"id": d["id"], "name": d.get("name"), "online": d.get("online"), "ip": d.get("ip"), "latency_ms": d.get("latency_ms"),
                "sync_accuracy_ms": d.get("sync_accuracy_ms"), "last_contact": d.get("last_contact") or d.get("last_seen"),
-               "uptime_s": d.get("uptime_s"), "issues": diag.display_issues(d)} for d in displays]
+               "uptime_s": d.get("uptime_s"), "agent": d.get("agent"), "temperature": d.get("temperature"), "render_lag_ms": d.get("render_lag_ms"), "recoveries": d.get("recoveries", 0), "last_recovery": d.get("last_recovery"), "issues": diag.display_issues(d)} for d in displays]
     online = [h for h in health if h["online"]]
     syncs = [h["sync_accuracy_ms"] for h in online if h["sync_accuracy_ms"] is not None]
     lats = [h["latency_ms"] for h in online if h["latency_ms"] is not None]
@@ -483,7 +565,7 @@ async def get_diagnostics(_=Depends(require_auth)):
 
 
 @api.get("/diagnostics/logs", tags=["diagnostics"])
-async def get_logs(level: str = "", q: str = "", limit: int = 300, _=Depends(require_auth)):
+async def get_logs(level: str = "", q: str = "", limit: int = 300, _=Depends(require_admin)):
     order = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     min_i = order.index(level.upper()) if level.upper() in order else 0
     rows = [r for r in diag.LOG_BUFFER if order.index(r["level"]) >= min_i and (not q or q.lower() in r["message"].lower())]
@@ -491,7 +573,7 @@ async def get_logs(level: str = "", q: str = "", limit: int = 300, _=Depends(req
 
 
 @api.get("/diagnostics/logs/download", tags=["diagnostics"], response_class=PlainTextResponse)
-async def download_logs(_=Depends(require_auth)):
+async def download_logs(_=Depends(require_admin)):
     return "\n".join(f"{r['ts']} {r['level']:<8} {r['logger']}: {r['message']}" for r in diag.LOG_BUFFER)
 
 
@@ -503,15 +585,18 @@ async def login(body: LoginIn):
     s = settings_cache
     if time.time() < login_fails["locked_until"]:
         raise HTTPException(429, "Too many attempts")
+    role = "admin"
     if not secrets.compare_digest(hash_pin(body.pin, s["pin_salt"]), s["pin_hash"]):
+        role = "operator"
+    if role == "operator" and not (s.get("operator_pin_hash") and secrets.compare_digest(hash_pin(body.pin, s.get("operator_salt", "")), s["operator_pin_hash"])):
         login_fails["count"] += 1
         if login_fails["count"] >= 5:
             login_fails.update(count=0, locked_until=time.time() + 30)
         raise HTTPException(401, "Invalid PIN")
     login_fails["count"] = 0
     token = secrets.token_urlsafe(32)
-    await db.sessions.insert_one({"token": token, "created_at": iso_now()})
-    return {"token": token}
+    await db.sessions.insert_one({"token": token, "role": role, "created_at": iso_now()})
+    return {"token": token, "role": role}
 
 
 @api.post("/auth/logout", tags=["auth"])
@@ -522,8 +607,8 @@ async def logout(authorization: Optional[str] = Header(None)):
 
 
 @api.get("/auth/check", tags=["auth"])
-async def auth_check(_=Depends(require_auth)):
-    return {"ok": True}
+async def auth_check(who=Depends(require_auth)):
+    return {"ok": True, "role": "admin" if who in ("session_admin", "api") else "operator"}
 
 
 @api.get("/state", tags=["timer"], summary="Huidige klokstatus")
@@ -533,19 +618,24 @@ async def get_state():
 
 @api.post("/timer/command", tags=["timer"], summary="Klokcommando uitvoeren")
 async def timer_command(body: CommandIn, who=Depends(require_auth)):
-    return await execute_command(body.command, body.seconds, "console" if who == "session" else "api")
+    return await execute_command(body.command, body.seconds, "api" if who == "api" else f"console:{who[8:]}")
 
 
 @api.get("/settings", tags=["settings"])
-async def read_settings(_=Depends(require_auth)):
-    return public_settings({k: v for k, v in settings_cache.items() if not k.startswith("_")})
+async def read_settings(who=Depends(require_auth)):
+    data = public_settings({k: v for k, v in settings_cache.items() if not k.startswith("_")})
+    if who == "session_operator":
+        data = {k: data.get(k) for k in ("master_id", "master_name", "event_name", "language", "presets", "default_profile_id", "auto_start_on_select")}
+    return data
 
 
 @api.put("/settings", tags=["settings"])
-async def update_settings(body: SettingsIn, _=Depends(require_auth)):
+async def update_settings(body: SettingsIn, _=Depends(require_admin)):
     upd = body.model_dump(exclude_none=True)
     if "presets" in upd:
         upd["presets"] = [int(p) for p in upd["presets"] if int(p) > 0]
+    if "screen_persistence" in upd and upd["screen_persistence"] not in ("remember", "pool", "manual", "reapprove"):
+        raise HTTPException(400, "invalid screen_persistence")
     if "sync_loss_mode" in upd and upd["sync_loss_mode"] not in ("hold", "continue", "freeze", "warning", "black"):
         raise HTTPException(400, "invalid sync_loss_mode")
     await save_settings(upd)
@@ -554,7 +644,7 @@ async def update_settings(body: SettingsIn, _=Depends(require_auth)):
 
 
 @api.post("/settings/pin", tags=["settings"])
-async def change_pin(body: PinChangeIn, _=Depends(require_auth), authorization: Optional[str] = Header(None)):
+async def change_pin(body: PinChangeIn, _=Depends(require_admin), authorization: Optional[str] = Header(None)):
     s = settings_cache
     if not secrets.compare_digest(hash_pin(body.current_pin, s["pin_salt"]), s["pin_hash"]):
         raise HTTPException(400, "Current PIN incorrect")
@@ -567,20 +657,42 @@ async def change_pin(body: PinChangeIn, _=Depends(require_auth), authorization: 
     return {"ok": True}
 
 
+class OperatorPinIn(BaseModel):
+    pin: str = Field("", max_length=12)
+
+
+@api.post("/settings/operator-pin", tags=["settings"], summary="Pincode voor bedieners (alleen klok) instellen of wissen")
+async def set_operator_pin(body: OperatorPinIn, _=Depends(require_admin)):
+    if body.pin and (not body.pin.isdigit() or len(body.pin) < 4):
+        raise HTTPException(400, "PIN must be at least 4 digits")
+    if body.pin and secrets.compare_digest(hash_pin(body.pin, settings_cache["pin_salt"]), settings_cache["pin_hash"]):
+        raise HTTPException(400, "Operator PIN must differ from admin PIN")
+    salt = secrets.token_hex(8)
+    await save_settings({"operator_salt": salt, "operator_pin_hash": hash_pin(body.pin, salt) if body.pin else ""})
+    await db.sessions.delete_many({"role": "operator"})
+    return {"ok": True, "enabled": bool(body.pin)}
+
+
+@api.post("/settings/joinkey/regenerate", tags=["settings"])
+async def regen_join_key(_=Depends(require_admin)):
+    await save_settings({"master_join_key": secrets.token_urlsafe(18)})
+    return {"master_join_key": settings_cache["master_join_key"]}
+
+
 @api.post("/settings/apikey/regenerate", tags=["settings"])
-async def regen_key(_=Depends(require_auth)):
+async def regen_key(_=Depends(require_admin)):
     await save_settings({"api_key": secrets.token_urlsafe(24)})
     return {"api_key": settings_cache["api_key"]}
 
 
 @api.get("/profiles", tags=["profiles"])
-async def list_profiles(_=Depends(require_auth)):
+async def list_profiles(_=Depends(require_admin)):
     docs = await db.profiles.find({}, {"_id": 0}).sort("created_at", 1).to_list(200)
     return [{**PROFILE_DEFAULTS, **d} for d in docs]
 
 
 @api.post("/profiles", tags=["profiles"])
-async def create_profile(body: ProfileIn, _=Depends(require_auth)):
+async def create_profile(body: ProfileIn, _=Depends(require_admin)):
     doc = {**PROFILE_DEFAULTS, **body.model_dump(), "id": uuid.uuid4().hex[:10], "created_at": iso_now()}
     doc.pop("_id", None)
     await db.profiles.insert_one(dict(doc))
@@ -589,7 +701,7 @@ async def create_profile(body: ProfileIn, _=Depends(require_auth)):
 
 
 @api.put("/profiles/{pid}", tags=["profiles"])
-async def update_profile(pid: str, body: ProfileIn, _=Depends(require_auth)):
+async def update_profile(pid: str, body: ProfileIn, _=Depends(require_admin)):
     data = {k: v for k, v in body.model_dump().items() if k not in ("id", "_id", "created_at")}
     res = await db.profiles.update_one({"id": pid}, {"$set": data})
     if not res.matched_count:
@@ -600,7 +712,7 @@ async def update_profile(pid: str, body: ProfileIn, _=Depends(require_auth)):
 
 
 @api.delete("/profiles/{pid}", tags=["profiles"])
-async def delete_profile(pid: str, _=Depends(require_auth)):
+async def delete_profile(pid: str, _=Depends(require_admin)):
     if pid == settings_cache.get("default_profile_id"):
         raise HTTPException(400, "Cannot delete default profile")
     await db.profiles.delete_one({"id": pid})
@@ -610,12 +722,12 @@ async def delete_profile(pid: str, _=Depends(require_auth)):
 
 
 @api.get("/displays", tags=["displays"])
-async def get_displays(_=Depends(require_auth)):
+async def get_displays(_=Depends(require_admin)):
     return await list_displays_data()
 
 
 @api.patch("/displays/{did}", tags=["displays"])
-async def patch_display(did: str, body: DisplayPatch, _=Depends(require_auth)):
+async def patch_display(did: str, body: DisplayPatch, _=Depends(require_admin)):
     upd = body.model_dump(exclude_unset=True)
     if upd.get("profile_id") and not await db.profiles.find_one({"id": upd["profile_id"]}):
         raise HTTPException(400, "Unknown profile")
@@ -628,7 +740,7 @@ async def patch_display(did: str, body: DisplayPatch, _=Depends(require_auth)):
 
 
 @api.delete("/displays/{did}", tags=["displays"])
-async def delete_display(did: str, _=Depends(require_auth)):
+async def delete_display(did: str, _=Depends(require_admin)):
     await db.displays.delete_one({"id": did})
     hub.live.pop(did, None)
     ws = hub.displays.get(did)
@@ -642,18 +754,21 @@ async def delete_display(did: str, _=Depends(require_auth)):
 
 
 @api.post("/displays/{did}/action", tags=["displays"])
-async def display_action(did: str, body: DisplayAction, _=Depends(require_auth)):
-    if body.action not in ("identify", "refresh", "restart"):
+async def display_action(did: str, body: DisplayAction, _=Depends(require_admin)):
+    if body.action not in ("identify", "refresh", "restart", "restart_kiosk", "reboot"):
         raise HTTPException(400, "invalid action")
     ws = hub.displays.get(did)
     if not ws:
         raise HTTPException(409, "Display offline")
+    if body.action in ("restart_kiosk", "reboot") and not hub.live.get(did, {}).get("agent"):
+        raise HTTPException(409, "No watchdog agent on this display")
+    logger.info("display %s action %s", did, body.action)
     await hub.send(ws, {"type": "action", "action": body.action})
     return {"ok": True}
 
 
 @api.post("/displays/identify-all", tags=["displays"])
-async def identify_all(_=Depends(require_auth)):
+async def identify_all(_=Depends(require_admin)):
     for ws in list(hub.displays.values()):
         await hub.send(ws, {"type": "action", "action": "identify"})
     return {"ok": True, "count": len(hub.displays)}
@@ -664,17 +779,17 @@ def sd_status():
 
 
 @api.get("/streamdeck/status", tags=["streamdeck"])
-async def streamdeck_status(_=Depends(require_auth)):
+async def streamdeck_status(_=Depends(require_admin)):
     return sd_status()
 
 
 @api.get("/streamdeck/layouts", tags=["streamdeck"])
-async def get_layouts(_=Depends(require_auth)):
+async def get_layouts(_=Depends(require_admin)):
     return {"layouts": layouts_cache}
 
 
 @api.put("/streamdeck/layouts", tags=["streamdeck"])
-async def put_layouts(body: LayoutsIn, _=Depends(require_auth)):
+async def put_layouts(body: LayoutsIn, _=Depends(require_admin)):
     for model, lay in body.layouts.items():
         if model not in ("mini", "mk2", "xl") or not isinstance(lay.get("pages"), list):
             raise HTTPException(400, f"invalid layout {model}")
@@ -688,12 +803,12 @@ async def put_layouts(body: LayoutsIn, _=Depends(require_auth)):
 
 
 @api.post("/streamdeck/layouts/reset", tags=["streamdeck"])
-async def reset_layouts(_=Depends(require_auth)):
+async def reset_layouts(_=Depends(require_admin)):
     return await put_layouts(LayoutsIn(layouts=default_layouts()))
 
 
 @api.get("/backup", tags=["system"], summary="Back-up van alle instellingen")
-async def backup(_=Depends(require_auth)):
+async def backup(_=Depends(require_admin)):
     return {
         "app": "talmtijd", "version": VERSION, "exported_at": iso_now(),
         "settings": public_settings({k: v for k, v in settings_cache.items() if not k.startswith("_")}),
@@ -704,7 +819,7 @@ async def backup(_=Depends(require_auth)):
 
 
 @api.post("/restore", tags=["system"], summary="Instellingen herstellen uit back-up")
-async def restore(data: dict, _=Depends(require_auth)):
+async def restore(data: dict, _=Depends(require_admin)):
     if data.get("app") != "talmtijd":
         raise HTTPException(400, "Not a Talmtijd backup")
     s = {k: v for k, v in (data.get("settings") or {}).items() if k in (
@@ -722,7 +837,7 @@ async def restore(data: dict, _=Depends(require_auth)):
 
 
 @api.post("/files", tags=["files"], summary="Logo uploaden (lokaal opgeslagen)")
-async def upload_file(file: UploadFile = File(...), _=Depends(require_auth)):
+async def upload_file(file: UploadFile = File(...), _=Depends(require_admin)):
     ext = Path(file.filename or "").suffix.lower()
     if ext not in (".png", ".jpg", ".jpeg", ".svg", ".webp", ".ttf", ".otf", ".woff", ".woff2"):
         raise HTTPException(400, "Unsupported file type")
@@ -742,9 +857,108 @@ async def get_file(name: str):
     return FileResponse(p)
 
 
+updates = Updates(DATA_DIR, VERSION, HTTP_PORT)
+
+
+def update_error(exc: UpdateError):
+    return HTTPException(400, str(exc))
+
+
+@api.get("/updates", tags=["updates"], summary="Updatestatus, klaarstaande pakketten en back-ups")
+async def get_updates(_=Depends(require_admin)):
+    ok, reason = updates.can_apply()
+    return {"current_version": VERSION, "can_apply": ok, "reason": reason, "install_root": updates.root,
+            "staged": updates.list_staged(), "backups": updates.list_backups(), "status": updates.status(), "history": updates.history()}
+
+
+@api.post("/updates/upload", tags=["updates"], summary="Offline updatepakket (.zip / .tar.gz) uploaden en controleren")
+async def upload_update(file: UploadFile = File(...), _=Depends(require_admin)):
+    data = await file.read()
+    if len(data) > 300 * 1024 * 1024:
+        raise HTTPException(400, "package_too_large")
+    try:
+        m = updates.stage(file.filename or "", data)
+    except UpdateError as exc:
+        logger.warning("update package rejected: %s", exc)
+        raise update_error(exc)
+    except (OSError, ValueError, Exception) as exc:  # corrupt archive
+        logger.warning("update package unreadable: %s", exc)
+        raise HTTPException(400, "corrupt_package")
+    logger.info("update package %s staged", m["version"])
+    return m
+
+
+@api.delete("/updates/staged/{version}", tags=["updates"])
+async def delete_staged(version: str, _=Depends(require_admin)):
+    try:
+        updates.delete_staged(version)
+    except UpdateError as exc:
+        raise update_error(exc)
+    return {"ok": True}
+
+
+def _guard_apply(confirm: bool, force: bool):
+    if not confirm:
+        raise HTTPException(400, "confirmation_required")
+    ok, reason = updates.can_apply()
+    if not ok:
+        raise HTTPException(409, reason)
+    if timer.status == "running" and not force:
+        raise HTTPException(409, "timer_running")
+
+
+async def _snapshot_settings(dest: Path):
+    (dest / "settings.json").write_text(json.dumps(await backup(None), ensure_ascii=False), "utf-8")
+
+
+@api.post("/updates/apply", tags=["updates"], summary="Klaarstaand pakket installeren (met automatische rollback)")
+async def apply_update(body: ApplyIn, _=Depends(require_admin)):
+    _guard_apply(body.confirm, body.force)
+    src = updates.staged / body.version
+    if not (src / "manifest.json").exists():
+        raise HTTPException(404, "package_not_found")
+    dest = updates.new_backup_dir()
+    await _snapshot_settings(dest)
+    try:
+        updates.spawn("apply", src, body.version, dest)
+    except UpdateError as exc:
+        raise update_error(exc)
+    logger.warning("update to %s started (backup %s)", body.version, dest.name)
+    return {"ok": True, "backup_id": dest.name}
+
+
+@api.post("/updates/rollback", tags=["updates"], summary="Terugzetten naar een eerdere versie")
+async def rollback_update(body: RollbackIn, _=Depends(require_admin)):
+    _guard_apply(body.confirm, body.force)
+    src = updates.backups / Path(body.backup_id).name
+    if not (src / "backend").is_dir():
+        raise HTTPException(404, "backup_not_found")
+    target = json.loads((src / "manifest.json").read_text("utf-8"))["version"]
+    dest = updates.new_backup_dir()
+    await _snapshot_settings(dest)
+    try:
+        updates.spawn("rollback", src, target, dest)
+    except UpdateError as exc:
+        raise update_error(exc)
+    logger.warning("rollback to %s started (backup %s)", target, dest.name)
+    return {"ok": True, "backup_id": dest.name, "target_version": target}
+
+
+@api.get("/updates/backups/{backup_id}/settings", tags=["updates"], summary="Instellingen-snapshot van een back-up downloaden")
+async def backup_settings(backup_id: str, _=Depends(require_admin)):
+    f = updates.backups / Path(backup_id).name / "settings.json"
+    if not f.exists():
+        raise HTTPException(404, "Not found")
+    return FileResponse(f, filename=f"talmtijd-settings-{backup_id}.json")
+
+
 # ---------------- WebSockets ----------------
 @app.websocket("/api/ws/display")
 async def ws_display(ws: WebSocket, display_id: str = Query(...)):
+    await ws.accept()
+    await ws.send_json({"type": "use_screen", "url": "/screen"})  # self-assignment replaced by the Display Registry
+    await ws.close()
+    return
     await ws.accept()
     did = display_id[:40]
     ip = ws.headers.get("x-forwarded-for", "").split(",")[0].strip() or (ws.client.host if ws.client else "")
@@ -759,7 +973,7 @@ async def ws_display(ws: WebSocket, display_id: str = Query(...)):
         with suppress(Exception):
             await old.close()
     hub.displays[did] = ws
-    hub.live[did] = {"connected_at": iso_now()}
+    hub.live[did] = {"recoveries": hub.live.get(did, {}).get("recoveries", 0), "connected_at": iso_now(), "_last_status": time.time()}
     await refresh_display_total()
     await hub.send(ws, await display_config(did))
     await hub.send(ws, {"type": "state", "state": timer.snapshot()})
@@ -769,11 +983,15 @@ async def ws_display(ws: WebSocket, display_id: str = Query(...)):
             t = msg.get("type")
             if t == "ping":
                 await ws.send_json({"type": "pong", "t0": msg.get("t0"), "ts": now_ms()})
+            elif t == "action_result":
+                lvl = logging.INFO if msg.get("ok") else logging.WARNING
+                logger.log(lvl, "display %s action %s result ok=%s %s", did, msg.get("action"), msg.get("ok"), msg.get("error") or "")
             elif t in ("hello", "status"):
                 info_fields = {k: msg.get(k) for k in ("hostname", "resolution", "orientation", "version", "temperature",
-                                                        "connection_type", "user_agent", "uptime_s", "latency_ms", "sync_accuracy_ms")
+                                                        "connection_type", "user_agent", "uptime_s", "latency_ms", "sync_accuracy_ms",
+                                                        "agent", "agent_version", "render_lag_ms", "system_uptime_s")
                                if msg.get(k) is not None}
-                hub.live[did] = {**hub.live.get(did, {}), **info_fields, "last_contact": iso_now()}
+                hub.live[did] = {**hub.live.get(did, {}), **info_fields, "last_contact": iso_now(), "_last_status": time.time()}
                 if t == "hello":
                     upd = {"last_seen": iso_now(), **{k: v for k, v in info_fields.items() if k in ("hostname", "resolution", "orientation", "version", "user_agent", "connection_type")}}
                     if msg.get("name") and not existing:
@@ -812,7 +1030,48 @@ async def ws_control(ws: WebSocket, token: str = Query("")):
         hub.controls.discard(ws)
 
 
+registry = Registry(SimpleNamespace(db=db, settings=settings_cache, local_snapshot=timer.snapshot, iso_now=iso_now, now_ms=now_ms,
+                                    version=VERSION, profile_defaults=PROFILE_DEFAULTS))
+hub.displays, hub.live = registry.conns, registry.live  # watchdog + diagnostics operate on registry screens
+
+
+async def registry_uplink(url: str, key: str):
+    """Satellite mode: register this Master with a central Display Registry and stream its timer state."""
+    import websockets
+
+    target = url.rstrip("/").replace("http", "ws", 1) + f"/api/ws/master?id={settings_cache['master_id']}&key={key}"
+    while True:
+        try:
+            async with websockets.connect(target, ping_interval=10) as ws:
+                s = settings_cache
+                await ws.send(json.dumps({"type": "hello", "name": s["master_name"], "discipline": s["event_name"], "version": VERSION,
+                                          "address": os.environ.get("PUBLIC_URL", "")}))
+                logger.info("connected to registry %s", url)
+
+                async def sender():
+                    while True:
+                        with suppress(asyncio.TimeoutError):
+                            await asyncio.wait_for(uplink_event.wait(), 1.0)
+                        uplink_event.clear()
+                        await ws.send(json.dumps({"type": "state", "state": timer.snapshot(), "name": settings_cache["master_name"], "discipline": settings_cache["event_name"]}))
+
+                stask = asyncio.create_task(sender())
+                try:
+                    async for raw in ws:
+                        msg = json.loads(raw)
+                        if msg.get("type") == "ping":
+                            await ws.send(json.dumps({"type": "pong", "t0": msg.get("t0")}))
+                        elif msg.get("type") == "unauthorized":
+                            logger.error("registry rejected this Master (join key / blocked)")
+                finally:
+                    stask.cancel()
+        except Exception as exc:
+            logger.warning("registry uplink lost: %s", exc)
+        await asyncio.sleep(3)
+
+
 app.include_router(api)
+app.include_router(build_router(registry, require_admin))
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -841,6 +1100,11 @@ async def startup():
     await ensure_seed()
     await refresh_display_total()
     app.state.tick = asyncio.create_task(tick_loop())
+    sd_notify("READY=1")
+    await registry.ensure_local_master()
+    await registry.refresh_counts()
+    if os.environ.get("REGISTRY_URL") and os.environ.get("REGISTRY_JOIN_KEY"):
+        app.state.uplink = asyncio.create_task(registry_uplink(os.environ["REGISTRY_URL"], os.environ["REGISTRY_JOIN_KEY"]))
     if os.environ.get("STREAMDECK_ENABLED", "1") == "1":
         sd = StreamDeckService(asyncio.get_running_loop(), timer.snapshot, lambda: layouts_cache, display_counts, execute_command)
         sd.start()

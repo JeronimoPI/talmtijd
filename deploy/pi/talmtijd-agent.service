@@ -1,0 +1,11 @@
+[Unit]
+Description=Talmtijd device agent and display watchdog
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/talmtijd/agent/talmtijd_agent.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -37,8 +37,8 @@ export function MasterProvider({ children }) {
       nav("/login");
       return;
     }
-    loadSettings();
-    loadProfiles();
+    loadSettings().catch(() => {});
+    if (localStorage.getItem("tt_access") !== "operator") loadProfiles().catch(() => {});
   }, [token, nav, loadSettings, loadProfiles]);
 
   const command = useCallback(async (cmd, seconds) => {

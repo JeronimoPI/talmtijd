@@ -3,16 +3,19 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { I18nProvider } from "./lib/i18n";
 import Setup from "./pages/Setup";
-import ClientSetup from "./pages/ClientSetup";
 import Login from "./pages/Login";
-import Display from "./pages/Display";
+import Screen from "./pages/Screen";
+import Registry from "./pages/master/Registry";
+import Updates from "./pages/master/Updates";
 import MasterLayout from "./pages/master/MasterLayout";
 import Control from "./pages/master/Control";
-import Displays from "./pages/master/Displays";
 import Profiles from "./pages/master/Profiles";
 import StreamDeck from "./pages/master/StreamDeck";
 import Settings from "./pages/master/Settings";
 import Diagnostics from "./pages/master/Diagnostics";
+
+// Former self-pairing display pages now go to the registry-managed /screen page
+const ToScreen = () => <Navigate to={`/screen${window.location.search}`} replace />;
 
 function App() {
   return (
@@ -20,12 +23,14 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Setup />} />
-          <Route path="/client-setup" element={<ClientSetup />} />
+          <Route path="/client-setup" element={<ToScreen />} />
+          <Route path="/screen" element={<Screen />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/display" element={<Display />} />
+          <Route path="/display" element={<ToScreen />} />
           <Route path="/master" element={<MasterLayout />}>
             <Route index element={<Control />} />
-            <Route path="displays" element={<Displays />} />
+            <Route path="displays" element={<Registry />} />
+            <Route path="updates" element={<Updates />} />
             <Route path="profiles" element={<Profiles />} />
             <Route path="streamdeck" element={<StreamDeck />} />
             <Route path="settings" element={<Settings />} />

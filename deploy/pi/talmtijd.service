@@ -2,14 +2,24 @@
 Description=Talmtijd Master (countdown server)
 After=network-online.target docker.service
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
+Type=notify
+NotifyAccess=all
 User=__USER__
 WorkingDirectory=/opt/talmtijd/backend
+Environment=INSTALL_ROOT=/opt/talmtijd
+Environment=RESTART_CMD=sudo -n /usr/bin/systemctl restart talmtijd.service
+Environment=UPDATE_PIP=/opt/talmtijd/venv/bin/pip
+Environment=DATA_DIR=/var/lib/talmtijd
 ExecStart=/opt/talmtijd/venv/bin/uvicorn server:app --host 0.0.0.0 --port 8001
 Restart=always
 RestartSec=2
-WatchdogSec=0
+# Server pings systemd every 5 s; frozen event loop => restart after 20 s
+WatchdogSec=20
+# Keep the detached updater alive while the service restarts
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

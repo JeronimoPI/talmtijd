@@ -29,7 +29,7 @@ export default function Setup() {
     if (params.get("choose")) return;
     const role = localStorage.getItem(ROLE_KEY);
     if (role === "master") nav("/master", { replace: true });
-    if (role === "client") nav("/display", { replace: true });
+    if (role === "client") nav("/screen", { replace: true });
   }, [nav, params]);
 
   return (
@@ -48,7 +48,7 @@ export default function Setup() {
         <div className="tt-eyebrow mb-5">{t("chooseRole")}</div>
         <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
           <RoleCard testId="role-select-master-button" icon={Radio} title={t("master")} desc={t("masterDesc")} onClick={() => nav("/login")} dark />
-          <RoleCard testId="role-select-client-button" icon={MonitorPlay} title={t("client")} desc={t("clientDesc")} onClick={() => nav("/client-setup")} />
+          <RoleCard testId="role-select-client-button" icon={MonitorPlay} title={t("client")} desc={t("clientDesc")} onClick={() => { localStorage.setItem(ROLE_KEY, "client"); nav("/screen"); }} />
         </div>
       </main>
     </div>

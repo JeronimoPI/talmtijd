@@ -19,7 +19,7 @@ const General = () => {
     try {
       const { data } = await api.put("/settings", {
         master_name: f.master_name, event_name: f.event_name, language: f.language, auto_start_on_select: f.auto_start_on_select,
-        sync_loss_mode: f.sync_loss_mode, sync_loss_grace_s: Number(f.sync_loss_grace_s), default_profile_id: f.default_profile_id,
+        sync_loss_mode: f.sync_loss_mode, sync_loss_grace_s: Number(f.sync_loss_grace_s), default_profile_id: f.default_profile_id, auto_recover: f.auto_recover !== false, screen_persistence: f.screen_persistence,
       });
       setSettings(data);
       if (data.language !== lang) setLang(data.language);
@@ -41,6 +41,8 @@ const General = () => {
         {f.sync_loss_mode === "hold" && <Field label={t("grace")}><input data-testid="settings-grace-input" type="number" min={0} className="tt-input" value={f.sync_loss_grace_s} onChange={(e) => set("sync_loss_grace_s", e.target.value)} /></Field>}
       </div>
       <ToggleRow testId="settings-auto-start-switch" label={t("autoStart")} checked={f.auto_start_on_select} onChange={(v) => set("auto_start_on_select", v)} />
+      <Field label={t("persistence")} className="mt-3"><Select testId="settings-persistence-select" value={f.screen_persistence || "remember"} onChange={(v) => set("screen_persistence", v)} options={["remember", "pool", "manual", "reapprove"].map((m) => [m, t(`p_${m}`)])} /></Field>
+      <ToggleRow testId="settings-auto-recover-switch" label={t("autoRecover")} checked={f.auto_recover !== false} onChange={(v) => set("auto_recover", v)} />
       <button data-testid="settings-save-button" className="tt-btn tt-btn-orange mt-3" onClick={save}>{t("save")}</button>
     </Section>
   );
@@ -69,6 +71,28 @@ const Presets = () => {
       <div className="flex gap-2 mt-3">
         <input data-testid="settings-preset-add-input" className="tt-input font-mono" placeholder="m:ss" value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button data-testid="settings-preset-add-button" className="tt-btn tt-btn-navy tt-btn-sm" onClick={add}>{t("add")}</button>
+      </div>
+    </Section>
+  );
+};
+
+const OperatorPin = () => {
+  const { t } = useI18n();
+  const { settings, loadSettings } = useMaster();
+  const [pin, setPin] = useState("");
+  const save = async () => { try { await api.post("/settings/operator-pin", { pin }); setPin(""); await loadSettings(); toast.success(t("saved")); } catch (e) { toast.error(errMsg(e)); } };
+  const regen = async () => { await api.post("/settings/joinkey/regenerate"); await loadSettings(); toast.success(t("saved")); };
+  return (
+    <Section title={t("operatorPin")}>
+      <div className="text-sm mb-2" data-testid="settings-operator-pin-state">{settings?.operator_pin_enabled ? "✓" : "–"} {t("operatorPinHint")}</div>
+      <div className="flex gap-2">
+        <input data-testid="settings-operator-pin-input" type="password" inputMode="numeric" className="tt-input" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+        <button data-testid="settings-operator-pin-save" className="tt-btn tt-btn-navy tt-btn-sm" onClick={save}>{t("save")}</button>
+      </div>
+      <div className="tt-eyebrow mt-5 mb-1">{t("joinKey")}</div>
+      <div className="flex gap-2">
+        <input readOnly className="tt-input font-mono text-xs bg-[#F4F6F9]" value={settings?.master_join_key || ""} data-testid="settings-join-key" />
+        <button data-testid="settings-join-key-regenerate" className="tt-btn tt-btn-light tt-btn-sm whitespace-nowrap" onClick={regen}>{t("regenerate")}</button>
       </div>
     </Section>
   );
@@ -140,7 +164,7 @@ export default function Settings() {
     <div className="space-y-5 tt-fade" data-testid="settings-page">
       <div><div className="tt-eyebrow">{t("tabSettings")}</div><h1 className="tt-h1 text-4xl mt-1">{t("tabSettings")}</h1></div>
       <div className="grid xl:grid-cols-2 gap-6 items-start">
-        <div className="space-y-6"><General /><Pin /></div>
+        <div className="space-y-6"><General /><Pin /><OperatorPin /></div>
         <div className="space-y-6"><Presets /><ApiAndBackup /></div>
       </div>
     </div>
