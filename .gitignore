@@ -87,3 +87,9 @@ android-sdk/
 backend/logs/
 backend/uploads/
 data/
+.env
+.env.*
+*.env
+credentials.json
+*.key
+.credentials
