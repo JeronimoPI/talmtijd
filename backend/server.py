@@ -31,7 +31,8 @@ load_dotenv(ROOT_DIR / ".env")
 
 VERSION = "1.2.0"
 HTTP_PORT = int(os.environ.get("PORT", "8001"))
-DATA_DIR = Path(os.environ.get("DATA_DIR", str(ROOT_DIR)))
+DATA_DIR = Path(os.environ.get("DATA_DIR", str(ROOT_DIR.parent / "data")))  # outside the code tree
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 if os.environ.get("STORAGE") == "file":
     from filestore import FileDB
 

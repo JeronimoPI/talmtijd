@@ -55,6 +55,19 @@ curl -X POST http://<master>:8001/api/timer/command -H "X-API-Key: KEY" -H "Cont
 ```
 - WebSocket: `ws://<master>:8001/api/ws/display?display_id=<id>` (schermen) en `/api/ws/control?token=<token>` (beheer).
 
+## 6b. Centraal schermregister (vanaf v1.2)
+Schermen kiezen nooit zelf een Master. Registratie, goedkeuring en toewijzing zijn drie aparte stappen.
+1. Open op elk apparaat **`http://<register>:8001/screen`** (geen installatie nodig). Vul een herkenbare naam in (bv. *Tablet PCO001*). Het apparaat maakt een eigen UUID + geheime sleutel aan en meldt zich aan → standby-scherm met naam en 6-tekens identificatiecode.
+2. Beheerder → **Schermen** → **SCHERMEN ZOEKEN** → aanvraag *Goedkeuren* (of afwijzen/blokkeren). Goedgekeurd ≠ toegewezen: het scherm blijft op standby.
+3. Kies in de kolom *Master* de gewenste Master → het scherm schakelt automatisch naar de countdown. Wijzigen of ontkoppelen kan live; revisienummers voorkomen verouderde data.
+- Filters (nieuw, in afwachting, goedgekeurd, beschikbaar, toegewezen, online, offline, geblokkeerd), zoeken op naam/ID/IP, bulkacties, identificeren (gekleurd scherm met naam + code, stoppen met ✕).
+- Identiteit blijft bewaard na verversen, herstart, reboot en IP-wissel (browseropslag; op de Pi in het vaste Chromium-profiel). Naam/UUID kopiëren is niet genoeg: zonder geheime sleutel wordt het een nieuwe aanvraag. Browseropslag gewist → opnieuw aanmelden en goedkeuren.
+- Instellingen → *Toewijzing na herstart*: laatste Master onthouden (standaard), terug naar pool, handmatig opnieuw toewijzen, opnieuw goedkeuren.
+- **Meerdere Masters**: één Master is het register (meestal Master 01). Op elke extra Master: `sudo ./install.sh --role master --registry http://<register>:8001 --join-key <sleutel uit Instellingen>`. De extra Master houdt zijn eigen klok; het register stuurt de tijd door naar de toegewezen schermen (geen tweede klok in het register).
+- Rollen: **admin**-pincode (alles) en optionele **bediener**-pincode (alleen klok).
+- Valt het register uit, dan blijven klokken op de Masters lopen, maar schermen krijgen dan geen tijd meer en tonen het ingestelde gedrag bij verbindingsverlies (er is nog geen directe verbinding Master→scherm als reserve). Na herstel verbinden ze automatisch opnieuw.
+- Over VPN/4G: schermen hebben alleen een uitgaande verbinding naar het register nodig.
+
 ## 7. Netwerk
 Kabel, wifi, eigen access point of 4G/5G-router. Voor verbindingen via het mobiele netwerk: zet Master en schermen in hetzelfde VPN (WireGuard of Tailscale) en gebruik het VPN-IP van de Master als adres. Let op: automatisch vinden (UDP-broadcast) werkt meestal níet over VPN; vul dan het VPN-adres handmatig in.
 

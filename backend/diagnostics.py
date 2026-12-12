@@ -2,6 +2,7 @@
 import logging
 import os
 import platform
+import re
 import socket
 import time
 from collections import deque
@@ -14,6 +15,23 @@ import psutil
 STARTED = time.time()
 LOG_BUFFER = deque(maxlen=1500)
 COMMANDS = deque(maxlen=100)
+
+
+SECRET_RE = re.compile(r"((?:token|key|agent_key|pin)=)[^&\s\"']+", re.I)
+
+
+class RedactFilter(logging.Filter):
+    """Strip credentials (e.g. WS query strings) from every log record."""
+
+    def filter(self, record):
+        try:
+            msg = record.getMessage()
+        except Exception:
+            return True
+        red = SECRET_RE.sub(r"\1***", msg)
+        if red != msg:
+            record.msg, record.args = red, ()
+        return True
 
 
 class RingHandler(logging.Handler):
@@ -44,6 +62,13 @@ def setup_logging(log_dir: Path):
             sh = logging.StreamHandler()
             sh.setFormatter(fmt)
             root.addHandler(sh)
+    redact = RedactFilter()
+    for h in root.handlers:
+        h.addFilter(redact)
+    for name in ("uvicorn.error", "uvicorn", "uvicorn.access"):
+        logging.getLogger(name).addFilter(redact)
+        for h in logging.getLogger(name).handlers:
+            h.addFilter(redact)
     for name in ("uvicorn.access",):
         logging.getLogger(name).setLevel(logging.WARNING)
 

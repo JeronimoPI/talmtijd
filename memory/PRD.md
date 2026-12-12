@@ -17,6 +17,14 @@
 - Settings: names/event, language, sync-loss mode, PIN change (other sessions revoked), login lockout, API key, backup/restore, change role.
 - Tested: iteration_1 backend 18/18, frontend all flows pass.
 
+## Implemented (2026-12-12) – v1.2.0
+- Central Display Registry (`registry.py`): universal `/screen` page (name → UUID + secret token → pending standby with 6-char code), admin approval/reject/block/unblock/remove/rename/identify(+off), assignment to a Master with revision numbers, live reassignment/unassign, filters/search/bulk, Masters panel; remote Masters join via `/api/ws/master` + join key and stream state (registry relays, rebased to registry clock, no second engine). Old self-pairing `/display`, `/client-setup`, `/api/ws/display` replaced/redirected. Assignment persistence policy. Roles: admin PIN + optional operator PIN (clock only).
+- Watchdog & remote reboot: Pi agent (`deploy/pi/talmtijd_agent.py`, heartbeat → kiosk restart → reboot), hardware watchdog, systemd notify watchdog for the server, master-side auto-recovery of silent/stalled screens, remote kiosk restart / reboot actions.
+- Offline updates: `deploy/make_update_package.py`, Updates tab (upload + checksum validation, confirm, install, auto-rollback on failed health check, manual rollback, history); detached `updater.py`. E2E verified on a temp install (update, broken update auto-rollback, manual rollback).
+- Log redaction of tokens/keys; DATA_DIR default outside code tree.
+- Tested: iteration_3 backend 15/15 + remote-master scenario, frontend full acceptance flow.
+- NOT verified on real hardware: Pi agent/reboot/hardware watchdog, desktop installers (Windows/macOS) not built.
+
 ## Implemented (2026-12-12) – Phase 2 part 1 (v1.1.0)
 - Multi-Master discovery: UDP beacon (port 41234) per Master, peer list, `/api/discovery/masters`, duplicate-ID flag; client setup lists Masters + subnet scan; pairing by Master-ID with unpair/re-pair warning; display auto re-finds its paired Master on a new IP.
 - Device role endpoint (`/api/device/role`, local or admin) controls beacon.

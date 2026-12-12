@@ -39,7 +39,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-      <Toaster position="top-center" richColors />
+      <Toaster position="bottom-right" richColors duration={3500} />
     </I18nProvider>
   );
 }

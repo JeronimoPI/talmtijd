@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 3: Central Display Registry, roles, watchdog, offline updates. Backend: new pytest suite /app/backend/tests/test_registry_updates.py (15 tests, all pass) covering announce/duplicate 409/rate-limit 429, WS wrong token -> unauthorized, pending WS only receives 'screen' msgs, assign-before-approve 409, full lifecycle (approve->assign->config+state with master_id/rev, identify/identify_off, reboot 409 without agent, unassign rev bump, block closes WS + reconnect gets blocked, unblock->pending, remove->'removed' + token then unauthorized), bulk approve/assign/remove, 401/403 role checks (operator PIN 5678 set then cleared), local master protected, old /api/ws/display -> use_screen, master WS bad key, watchdog closes silent screen ~15-20s, settings persistence/auto_recover validation, updates status/apply guards/invalid uploads. Remote master: second instance on :8003 joined via join key, appeared online with rtt, screen reassigned local->remote (rev 2->3, all state msgs carry remote master_id, running state relayed), killing it -> screens get state=None and master offline, DELETE master unassigns screen. Frontend (Playwright, 2 tabs): complete acceptance flow passed (announce -> standby pending -> FIND DISPLAYS -> approve -> 'Goedgekeurd – wacht op toewijzing' -> assign Master 01 -> countdown 0:30 -> start on Bediening -> screen 0:27 matching master preview -> unassign -> standby -> reload keeps identity/code), identify overlay show/hide, filters counts + search by code/no-match, block -> 'Scherm geblokkeerd', unblock -> pending, bulk approve + bulk assign, remove -> name form with removed message, settings persistence/auto-recover saved & persisted after reload, operator PIN set/clear, join key regenerate, Updates tab v1.2.0 + not-configured notice, invalid zip -> rejection toast, valid package (built with make_update_package.py) -> staged with install disabled, Diagnostics loads, /display and /client-setup redirect to /screen (query preserved). All test data cleaned up (screens, remote master, staged package).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "WS /api/ws/screen, WS /api/ws/master (logging)", "issue": "Secrets leak into logs: uvicorn.error logs every WS accept with full query string, e.g. \"WebSocket /api/ws/master?id=M-..&key=<MASTER_JOIN_KEY>\" and \"/api/ws/screen?id=..&token=<SCREEN_TOKEN>\". These lines land in the diagnostics ring buffer (Diagnose tab Logboek, /api/diagnostics/logs, downloadable) and the rotating talmtijd.log file. Anyone receiving a support log gets the join key and screen credentials. Fix: add a logging.Filter on uvicorn.error/root redacting token=/key= values, or send credentials in the first WS message instead of the query string."},
+      {"endpoint": "POST /api/screens/announce", "issue": "Rate limit (10/min/IP) is keyed on the first X-Forwarded-For value, which the client controls. Sending a different X-Forwarded-For per request bypasses the 429 entirely (verified: stored ip=1.2.3.4 from a spoofed header). Only the 500-pending cap remains. Use the last/trusted proxy hop (or request.client.host when not behind a trusted proxy). Same pattern used for the stored screen/master ip."},
+      {"endpoint": "POST /api/updates/upload (preview env)", "issue": "DATA_DIR defaults to ROOT_DIR (/app/backend), so staging a package writes .py files to /app/backend/updates/_incoming and /updates/staged/<v>/backend. uvicorn --reload then restarts the backend twice per upload (seen in backend.err.log: 'WatchFiles detected changes in updates/staged/1.2.0/backend/server.py... Reloading'), dropping all screen/control WebSockets. Production (no --reload) is not affected, but it's best to default DATA_DIR outside the code tree or exclude it from reload."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Master console (all tabs)", "issues": ["Sonner toasts at top-center cover the nav tab bar. After a failed update upload the error toast blocked clicks on nav-diagnostics-tab for >30 s in Playwright. Move toasts to bottom-right or make them shorter."]},
+      {"screen": "Updates tab", "issues": ["The rejection toast shows the raw error code ('Pakket geweigerd: corrupt_package') instead of a translated message."]},
+      {"screen": "Registry / Masters", "issues": ["A second Master installed fresh also gets the default name 'Master 01', so the master dropdowns show two identical 'Master 01' options. Show the master id next to the name, or warn about duplicate names."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_registry_updates.py", "/app/test_reports/pytest/pytest_iter3.xml"],
+  "action_items": [
+    "Redact token/key query params from logged WebSocket URLs (ring buffer + talmtijd.log), or move WS credentials out of the URL",
+    "Stop trusting the client-supplied first X-Forwarded-For hop for the announce rate limit",
+    "Default DATA_DIR (updates staging/backups) outside /app/backend, or exclude it from uvicorn reload",
+    "Optional UX: move toasts away from the nav bar; translate update error codes; make duplicate Master names easy to tell apart"
+  ],
+  "critical_code_review_comments": [
+    "registry.ws_screen: a blocked screen gets closed straight away, and useSyncSocket keeps reconnecting in a loop (each attempt is logged). Consider a longer backoff or stopping reconnects when status is blocked.",
+    "Registry.list_masters counts screens_online from self.assign, which is not cleaned up on disconnect. It filters by st=='approved' but not by sid in conns, so screens_online may include offline screens. Verify.",
+    "server.py is 1126 lines; split routes (updates, displays legacy, settings) into modules.",
+    "Legacy /api/displays* endpoints still exist and now operate on registry conns (hub.displays = registry.conns) but query db.displays. This is dead or inconsistent code that should be removed."
+  ],
+  "updated_files": ["/app/backend/tests/test_registry_updates.py"],
+  "success_rate": {"backend": "100% (15/15 pytest + remote-master scenario passed; 3 minor security/robustness issues)", "frontend": "100% of requested flows passed"},
+  "test_credentials": "Admin PIN 1234 (unchanged). Operator PIN 5678 was set during the test and then cleared (operator_pin_enabled=false).",
+  "seed_data_creation": "None left behind. TEST_ screens, remote master M-C5C08A and the staged package 1.2.0 were all deleted. Side effect: the master join key was regenerated through the UI (requested test), so the old join key is no longer valid.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use test_registry_updates.py as the regression suite (run with -n 0; it takes ~65 s because of the watchdog test). Announce calls in the tests use a random X-Forwarded-For to avoid the shared-IP rate limit; if the XFF bypass gets fixed, the tests need a different approach (e.g. slow down or accept 429). Remote master test: launch talmtijd_launcher.py --port 8003 with REGISTRY_URL=http://localhost:8001, then POST /api/device/role master; script at /tmp/remote_test.py (ephemeral). Uploading an update package in preview restarts the backend because of --reload."
+}

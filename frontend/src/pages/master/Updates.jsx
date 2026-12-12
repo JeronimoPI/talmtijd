@@ -24,7 +24,7 @@ export default function Updates() {
     const fd = new FormData();
     fd.append("file", file);
     setBusy(true);
-    try { const { data } = await api.post("/updates/upload", fd); toast.success(`${t("pkgValid")} ${data.version}`); await load(); } catch (e) { toast.error(`${t("pkgInvalid")}: ${errMsg(e)}`); }
+    try { const { data } = await api.post("/updates/upload", fd); toast.success(`${t("pkgValid")} ${data.version}`); await load(); } catch (e) { toast.error(`${t("pkgInvalid")}: ${t(`ue_${String(errMsg(e)).split(":")[0]}`)}`); }
     setBusy(false);
   };
   const start = async (path, body, msg) => {

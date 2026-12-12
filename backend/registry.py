@@ -242,13 +242,13 @@ class Registry:
         now = time.time()
         while q and now - q[0] > 60:
             q.popleft()
-        if len(q) >= 10:
+        if len(q) >= 20:
             return False
         q.append(now)
         return True
 
-    async def announce(self, body: AnnounceIn, ip: str):
-        if not self.rate_ok(ip):
+    async def announce(self, body: AnnounceIn, ip: str, rate_key: str = ""):
+        if not self.rate_ok(rate_key or ip):
             raise HTTPException(429, "Too many registrations")
         if await self.db.screens.count_documents({"status": "pending"}) >= 500:
             raise HTTPException(429, "Registry full")
@@ -387,8 +387,10 @@ def build_router(reg: Registry, require_admin):
 
     @r.post("/screens/announce", tags=["registry"], summary="Scherm meldt zich aan (wacht op goedkeuring)")
     async def announce(body: AnnounceIn, request: Request):
-        ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
-        return await reg.announce(body, ip)
+        xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+        peer = request.client.host if request.client else ""
+        # rate limit on the hop added by our own proxy (not spoofable); first hop is informational only
+        return await reg.announce(body, xff[0] if xff else peer, rate_key=xff[-1] if xff else peer)
 
     @r.get("/registry/screens", tags=["registry"])
     async def screens(_=Depends(require_admin)):

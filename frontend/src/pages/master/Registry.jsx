@@ -36,8 +36,8 @@ const MastersPanel = ({ masters, reload, settings }) => {
           <div key={m.id} className="rounded-xl border-2 border-[#E2E8F0] p-3" data-testid={`master-row-${m.id}`}>
             <div className="flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full ${m.online ? "bg-green-500" : "bg-red-500"}`} />
-              <input className="tt-input !min-h-[36px] flex-1 font-bold" defaultValue={m.name} onBlur={(e) => e.target.value !== m.name && patch(m.id, { name: e.target.value })} data-testid={`master-name-input-${m.id}`} />
-              <input className="tt-input !min-h-[36px] w-36" defaultValue={m.discipline} placeholder={t("eventName")} onBlur={(e) => e.target.value !== m.discipline && patch(m.id, { discipline: e.target.value })} />
+              <div className="flex-1 min-w-0"><input className="tt-input !min-h-[36px] font-bold" defaultValue={m.name} onBlur={(e) => e.target.value !== m.name && patch(m.id, { name: e.target.value })} data-testid={`master-name-input-${m.id}`} /></div>
+              <div className="w-32 shrink-0"><input className="tt-input !min-h-[36px]" defaultValue={m.discipline} placeholder={t("eventName")} onBlur={(e) => e.target.value !== m.discipline && patch(m.id, { discipline: e.target.value })} /></div>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-[#5A6E85]">
               <span className="font-mono">{m.id}</span>
@@ -93,7 +93,7 @@ export default function Registry() {
 
   const list = useMemo(() => screens.filter((d) => match(d, filter) && (!q || `${d.name} ${d.id} ${d.short_code} ${d.ip}`.toLowerCase().includes(q.toLowerCase()))), [screens, filter, q]);
   const pending = screens.filter((d) => d.status === "pending");
-  const activeMasters = masters.filter((m) => !m.blocked);
+  const activeMasters = masters.filter((m) => !m.blocked).map((m, _, all) => ({ ...m, name: all.filter((x) => x.name === m.name).length > 1 ? `${m.name} · ${m.id}` : m.name }));
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
