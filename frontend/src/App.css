@@ -1,34 +1,41 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+.tt-display { font-family: "Chivo", "Arial Black", sans-serif; }
+.tt-eyebrow {
+  font-family: "IBM Plex Sans", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #5A6E85;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.tt-h1 { font-family: "Chivo", sans-serif; font-weight: 900; text-transform: uppercase; letter-spacing: -0.01em; }
+.tt-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; }
+.tt-rule { height: 2px; background: linear-gradient(90deg, #FF5E1A 0 64px, #E2E8F0 64px); }
+.tt-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 64px; padding: 0 1.25rem; border-radius: 12px;
+  font-family: "Chivo", sans-serif; font-weight: 900; text-transform: uppercase; letter-spacing: .04em;
+  transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease, opacity .15s ease, border-color .15s ease;
+  user-select: none; -webkit-tap-highlight-color: transparent;
 }
-
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.tt-btn:active { transform: scale(0.97); }
+.tt-btn:disabled { opacity: .4; pointer-events: none; }
+.tt-btn-orange { background: #FF5E1A; color: #fff; box-shadow: 0 8px 24px -10px rgba(255,94,26,.7); }
+.tt-btn-orange:hover { background: #E64C09; }
+.tt-btn-navy { background: #0B1528; color: #fff; }
+.tt-btn-navy:hover { background: #132238; }
+.tt-btn-light { background: #fff; color: #0B1528; border: 2px solid #E2E8F0; }
+.tt-btn-light:hover { border-color: #0B1528; }
+.tt-btn-sel { background: #FF5E1A !important; color: #fff !important; border-color: #FF5E1A !important; }
+.tt-btn-sm { min-height: 44px; padding: 0 .9rem; font-size: .8rem; border-radius: 10px; }
+.tt-input {
+  width: 100%; min-height: 48px; border: 2px solid #E2E8F0; border-radius: 10px; padding: 0 .85rem;
+  background: #fff; font-weight: 600; color: #0B1528; transition: border-color .15s ease;
 }
-
-.App-link {
-    color: #61dafb;
-}
-
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
-}
+.tt-input:focus { outline: none; border-color: #FF5E1A; }
+.tt-fade { animation: ttFade .45s ease both; }
+@keyframes ttFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tt-pulse { animation: ttPulse 1.4s ease-in-out infinite; }
+@keyframes ttPulse { 50% { opacity: .35; } }
+.tt-nocursor, .tt-nocursor * { cursor: none !important; }
+.tt-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+.tt-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 8px; }

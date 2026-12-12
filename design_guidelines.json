@@ -1,0 +1,132 @@
+{
+  "project_name": "Talmtijd - Countdown Timer System for Athletics Technical Events",
+  "archetype": "The Performance Pro / High-Contrast Precision Sports",
+  "context": "Professional athletics field management, technical events official countdown timer (Long Jump, Triple Jump, High Jump, Pole Vault, Shot Put, Discus, Hammer, Javelin)",
+  "brand": {
+    "organization": "Atletiek Events vzw",
+    "tagline": "ENABLING ATHLETICS WORLDWIDE",
+    "logo_url": "/logo.png",
+    "description": "Belgian athletics event federation brand featuring runner, athletic track arcs, and globe on crisp white/light navy backdrop."
+  },
+  "color_palette": {
+    "primary_navy": "#0B1528",
+    "navy_surface": "#132238",
+    "navy_deep": "#070E1B",
+    "orange_accent": "#FF5E1A",
+    "orange_hover": "#E64C09",
+    "orange_glow": "rgba(255, 94, 26, 0.35)",
+    "admin_bg": "#F4F6F9",
+    "admin_card_bg": "#FFFFFF",
+    "admin_border": "#E2E8F0",
+    "admin_text_main": "#0B1528",
+    "admin_text_muted": "#5A6E85",
+    "countdown_display": {
+      "screen_bg": "#000000",
+      "time_normal_white": "#FFFFFF",
+      "time_warning_yellow": "#FFD000",
+      "time_expired_red": "#FF2A2A",
+      "status_banner_sync_lost": "#DC2626",
+      "grid_lines": "#18181B"
+    }
+  },
+  "typography": {
+    "display_clock_and_titles": {
+      "font_family": "Chivo, 'Barlow Condensed', 'Arial Black', sans-serif",
+      "style": "uppercase, tracking-tight, font-black",
+      "usage": "H1 headers, modal titles, gigantic display clock digits, key numbers"
+    },
+    "subtitles_and_eyebrows": {
+      "font_family": "Inter, 'IBM Plex Sans', sans-serif",
+      "style": "uppercase, tracking-[0.2em], text-xs sm:text-sm font-bold",
+      "usage": "Overlines, category headers, event discipline names, status tags"
+    },
+    "body_and_inputs": {
+      "font_family": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+      "style": "font-medium, tabular-nums for timer values and sync indicators"
+    }
+  },
+  "design_motifs": {
+    "speed_lines": "Dynamic 2px-3px orange diagonal arcs and track speed lines in headers, brand badge, empty states, and card edges.",
+    "tactical_buttons": "Large chunky touch targets (min 56px to 72px height) with tactile feedback for outdoor field use, gloves, and direct sun readability.",
+    "high_contrast_mode": "Pure #000000 display view for pitch/stadium LED scoreboards and infield field-event displays."
+  },
+  "screens_and_layouts": {
+    "role_setup": {
+      "route": "/",
+      "description": "Selection screen between 'Master Console' (Admin official control) and 'Display Client' (Field countdown screen) with language selector (Dutch / English).",
+      "branding": "Atletiek Events vzw banner, dynamic orange track speed arcs."
+    },
+    "master_login": {
+      "route": "/login",
+      "description": "Large PIN pad (0-9, backspace, clear) designed for outdoor touch screen, glove input, or keyboard input."
+    },
+    "master_console": {
+      "route": "/master",
+      "layout": "High-density command center with Master Timer Preview, Event Discipline Selector (Pole Vault 1:00 / 2:00, High Jump, Javelin, etc.), One-touch quick presets (30s, 60s, 120s, 180s), Giant Start/Pause/Stop/Reset/Restart buttons, Custom +/- 5s/10s adjustments, Blackout toggle, and Connected Displays overview.",
+      "responsive": "Touch-optimized for tablets, iPads, mobile phones, and laptops."
+    },
+    "display_client": {
+      "route": "/display/:displayId",
+      "layout": "True full-screen stadium display mode on black background (#000000). Huge fluid scalable digits (font-mono or condensed block), event badge, dynamic ring/bar progress, and prominent 'SYNC LOST' overlay if connection drops."
+    },
+    "display_management": {
+      "route": "/master/displays",
+      "description": "Live monitor of all connected remote displays with latency, battery/power status, assigned event, live preview thumbnail, and profile switcher."
+    },
+    "profile_editor": {
+      "route": "/master/profiles",
+      "description": "Configure warning thresholds (e.g. yellow at 15s, red at 0s, sound beeps, orientation, font size) with immediate interactive live preview."
+    },
+    "stream_deck_editor": {
+      "route": "/master/stream-deck",
+      "description": "Visual 3x5 or 4x8 Stream Deck button grid mapping editor showing action keys (Start, Pause, Reset, +15s, Event Select) with direct API trigger instructions."
+    },
+    "settings_modal": {
+      "description": "PIN code update, Dutch/English localization switch, API Key generation for Elgato Stream Deck / Companion, and Backup/Restore configuration JSON."
+    }
+  },
+  "image_assets": {
+    "logo": {
+      "url": "/logo.png",
+      "description": "Official Atletiek Events vzw brand logo (runner with track arcs and globe)"
+    },
+    "track_background": {
+      "url": "https://images.unsplash.com/photo-1601121853354-e6e866bd2bac?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNDR8MHwxfHNlYXJjaHwzfHxhdGhsZXRpY3MlMjB0cmFjayUyMHN0YWRpdW18ZW58MHx8fHwxNzk3MDc2ODQyfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Red running track lanes and curves for subtle atmospheric cards and startup screen"
+    },
+    "stadium_overview": {
+      "url": "https://images.unsplash.com/photo-1606416550697-3d653df8d9a7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNDR8MHwxfHNlYXJjaHw0fHxhdGhsZXRpY3MlMjB0cmFjayUyMHN0YWRpdW18ZW58MHx8fHwxNzk3MDc2ODQyfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Blue sky athletics stadium backdrop for hero cards and display profile presets"
+    }
+  },
+  "components_and_testing_ids": {
+    "role_master_button": "role-select-master-button",
+    "role_client_button": "role-select-client-button",
+    "language_toggle": "language-toggle-button",
+    "pin_input": "master-pin-input",
+    "pin_submit_button": "master-pin-submit-button",
+    "timer_display_preview": "master-timer-display-preview",
+    "btn_start_timer": "timer-start-button",
+    "btn_pause_timer": "timer-pause-button",
+    "btn_resume_timer": "timer-resume-button",
+    "btn_stop_timer": "timer-stop-button",
+    "btn_reset_timer": "timer-reset-button",
+    "btn_restart_timer": "timer-restart-button",
+    "btn_blackout_toggle": "timer-blackout-toggle",
+    "btn_add_time_5s": "timer-add-5s-button",
+    "btn_subtract_time_5s": "timer-sub-5s-button",
+    "btn_preset_30s": "preset-30s-button",
+    "btn_preset_60s": "preset-60s-button",
+    "btn_preset_120s": "preset-120s-button",
+    "discipline_select": "discipline-selector-dropdown",
+    "display_fullscreen_clock": "display-countdown-clock",
+    "display_sync_lost_banner": "display-sync-lost-banner"
+  },
+  "guidelines_for_main_agent": [
+    "Strictly follow the color system: Dark Navy (#0B1528) and Pure White for Admin structure, Electric Orange (#FF5E1A) for kinetic actions/starts/active states, and pure Black (#000000) for Display screens.",
+    "Provide clear Dutch default text ('Talmtijd', 'Start', 'Pauze', 'Herstarten', 'Nulstellen', 'Zwart scherm', 'Koppel display') with instantaneous EN/NL toggle.",
+    "Implement real-time synced state between Master and Display clients using BroadcastChannel and LocalStorage events so opening the display client in another window/tab updates live without delay.",
+    "All buttons must have generous padding (p-4 or p-6) with large touch bounding boxes to allow effortless operation under direct sun or with winter gloves.",
+    "Every key action button and display element must include explicit kebab-case data-testid attributes."
+  ]
+}
