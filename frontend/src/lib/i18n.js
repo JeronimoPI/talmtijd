@@ -69,7 +69,8 @@ const D = {
     unavailable: "Niet beschikbaar", clock: "Klok", displayHealth: "Gezondheid schermen", worstSync: "Slechtste sync", avgLatency: "Gem. vertraging",
     issues: "Aandacht", issue_offline: "Offline", issue_sync: "Sync > 100 ms", issue_latency: "Trage verbinding", issue_stale: "Geen recent contact",
     logs: "Logboek", allLevels: "Alle niveaus", searchLogs: "Zoeken in logboek", pauseLive: "Pauzeer", resumeLive: "Live", recentCommands: "Recente commando's",
-    refinding: "Master zoeken op het netwerk…",
+    refinding: "Master zoeken op het netwerk…", downloadLog: "Logboek downloaden", issueFound: "aandachtspunt", na: "n.v.t.",
+    httpsScan: "Scannen werkt alleen als deze pagina via http op het lokale netwerk geopend is.",
   },
   en: {
     tagline: "Enabling athletics worldwide", product: "Countdown for technical events",
@@ -139,7 +140,8 @@ const D = {
     unavailable: "Unavailable", clock: "Clock", displayHealth: "Display health", worstSync: "Worst sync", avgLatency: "Avg latency",
     issues: "Issues", issue_offline: "Offline", issue_sync: "Sync > 100 ms", issue_latency: "Slow link", issue_stale: "No recent contact",
     logs: "Log", allLevels: "All levels", searchLogs: "Search log", pauseLive: "Pause", resumeLive: "Live", recentCommands: "Recent commands",
-    refinding: "Searching for the Master on the network…",
+    refinding: "Searching for the Master on the network…", downloadLog: "Download log", issueFound: "issue", na: "n/a",
+    httpsScan: "Scanning only works when this page is opened over http on the local network.",
   },
 };
 

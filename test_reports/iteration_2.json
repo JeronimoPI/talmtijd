@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 2: tested multi-master discovery, device role endpoint, diagnostics API/logs, Diagnose tab UI, client-setup discovery and pairing, desktop launcher with file storage, plus regression of control, display sync and the displays tab. Backend: 27/27 tests pass when each test file runs on its own. Frontend: every requested flow works. Multi-master discovery was checked for real: a second instance (launcher on :8003, STORAGE=file, role set to master) showed up in the main server's /api/discovery/masters and diagnostics peers within 2 seconds. Found one design risk around device role and some small i18n bugs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/discovery/masters", "issue": "this_device_role falls back to 'master' (settings_cache.get('device_role','master')), but own_beacon() falls back to DEFAULT_DEVICE_ROLE, which the desktop launcher sets to 'unset'. A fresh desktop install with no role chosen therefore reports this_device_role='master' and device_role='master' in /api/info and diagnostics, but sends no beacon. Use the same fallback everywhere."},
+      {"endpoint": "discovery.py on_beacon / frontend mergeMasters", "issue": "Peers are keyed by master_id@ip, and the duplicate check in the frontend counts distinct IPs. Two masters on the same host but on different ports with the same id would not be flagged as duplicates. This is an edge case."},
+      {"endpoint": "/api/diagnostics/logs", "issue": "Normal uvicorn INFO lines appear under the logger name 'uvicorn.error' (e.g. 'connection open'), which looks alarming to a technical manager. Consider relabeling it as 'uvicorn'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Diagnostics Logs card", "issue": "The log download button reuses the i18n key 'download', which reads 'Back-up downloaden' / 'Download backup'. It should say e.g. 'Logboek downloaden' / 'Download log'.", "selector": "[data-testid='diag-log-download-button']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "ClientSetup 'Opslaan en starten'", "issue": "save() always POSTs /api/device/role {role:'client'} to window.location.origin. When client-setup is opened on the Master machine itself via localhost (e.g. to use a second monitor of the master laptop as a display), is_local() is true. The Master then switches itself to client role: it stops its beacon, disappears from discovery and turns off Stream Deck on the next desktop start. Only change the role when the chosen master URL is not this same server, or ask for confirmation.", "affected_selectors": ["[data-testid='client-save-start-button']"]}
+    ],
+    "design_issues": [
+      {"screen": "Diagnose (EN)", "issues": ["Duration units are hard-coded Dutch ('5d 6u', 'u' = uur) and the CPU temperature shows 'n.v.t.' even in English mode", "Headline grammar: '1 AANDACHTSPUNTEN' should be '1 AANDACHTSPUNT' for a count of 1 (EN: '1 issues')"]},
+      {"screen": "ClientSetup scan", "issues": ["Subnet scan from an HTTPS-served page can never reach http:// hosts (mixed content), so it finds nothing. This is expected in the preview, but consider hiding or warning when location.protocol is https"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_discovery_diagnostics.py", "/app/backend/tests/test_talmtijd_api.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": [
+    "ClientSetup.save(): do not set device_role=client on this server when the chosen master is this same server (master_id equals own /api/info master_id), or ask for confirmation",
+    "Fix the diag-log-download-button label (add a dedicated i18n key, e.g. downloadLog)",
+    "Make the device_role fallback consistent between own_beacon, /api/info, /api/discovery/masters and /api/diagnostics (respect DEFAULT_DEVICE_ROLE)",
+    "i18n: duration unit 'u' and 'n.v.t.' in Diagnostics; singular/plural for the issues headline"
+  ],
+  "critical_code_review_comments": [
+    "Running the whole tests/ folder with xdist loadscope runs test_discovery_diagnostics.py and test_talmtijd_api.py on separate workers. Both act on the shared global timer, so test_timer_flow fails intermittently when run together. Each file passes on its own. Run them separately, or use xdist_group.",
+    "Display.jsx re-find logic only runs while the socket is disconnected. In the wrong-master state the socket stays connected, so the display stays on the 'wrong master' overlay forever, even if the paired master is reachable elsewhere. This may be intentional; consider re-finding in this state as well.",
+    "server.py is about 860 lines; consider splitting the routes into routers (diagnostics/discovery/displays)."
+  ],
+  "updated_files": ["/app/backend/tests/test_discovery_diagnostics.py"],
+  "success_rate": {"backend": "100% (27/27 when files are run separately)", "frontend": "95% (all flows work; one wrong label)"},
+  "seed_data_creation": "Created displays TEST_DiagDisplay (D-TTR3WQ), TEST_ClientSetup (D-79MSY6) and TEST_RegDisplay (D-8XV98A), all deleted afterwards. Temporary launcher data in /tmp/tthome was removed. device_role is restored to master and the PIN is unchanged (1234).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest per file: tests/test_talmtijd_api.py and tests/test_discovery_diagnostics.py, which share the global timer. To test multi-master, run: HOME=/tmp/x XDG_DATA_HOME=/tmp/x/.local/share timeout 45 python3 /app/deploy/desktop/talmtijd_launcher.py --port 8003 --no-browser, then curl -X POST 127.0.0.1:8003/api/device/role {role:master} (local requests are allowed without auth). Its beacon then appears in the main server's /api/discovery/masters. Always kill old launchers first, because the launcher reuses any healthy server already on the port. Use the language-en-button / language-nl-button testids (not text=EN). A non-test display 'Verspringen' (D-CS889V) was online from an external IP; leave it alone."
+}

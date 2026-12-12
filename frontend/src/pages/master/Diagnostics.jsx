@@ -9,7 +9,7 @@ const dur = (s) => {
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return d ? `${d}d ${h}u` : h ? `${h}u ${m}m` : `${m}m ${s % 60}s`;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
 };
 
 const Stat = ({ label, value, tone, testId }) => (
@@ -63,7 +63,7 @@ const Logs = () => {
         <input data-testid="diag-log-search-input" className="tt-input !w-56 !min-h-[40px]" placeholder={t("searchLogs")} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex-1" />
         <button data-testid="diag-log-live-toggle" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => setLive((v) => !v)}>{live ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}{live ? t("pauseLive") : t("resumeLive")}</button>
-        <button data-testid="diag-log-download-button" className="tt-btn tt-btn-navy tt-btn-sm" onClick={download}><Download className="w-4 h-4" />{t("download")}</button>
+        <button data-testid="diag-log-download-button" className="tt-btn tt-btn-navy tt-btn-sm" onClick={download}><Download className="w-4 h-4" />{t("downloadLog")}</button>
       </div>
       <div ref={box} className="bg-[#0B1528] rounded-lg p-3 h-80 overflow-auto tt-scroll font-mono text-[11px] leading-relaxed" data-testid="diag-log-output">
         {logs.length === 0 && <div className="text-white/50">–</div>}
@@ -97,7 +97,7 @@ export default function Diagnostics() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex-1">
           <div className="tt-eyebrow">{t("tabDiag")}</div>
-          <h1 className="tt-h1 text-4xl mt-1">{dsp.with_issues === 0 && d.database.ok ? t("allHealthy") : `${dsp.with_issues} ${t("issuesFound")}`}</h1>
+          <h1 className="tt-h1 text-4xl mt-1">{dsp.with_issues === 0 && d.database.ok ? t("allHealthy") : `${dsp.with_issues} ${t(dsp.with_issues === 1 ? "issueFound" : "issuesFound")}`}</h1>
         </div>
         <a data-testid="diag-api-docs-link" href={`${BACKEND}/api/docs`} target="_blank" rel="noreferrer" className="tt-btn tt-btn-light tt-btn-sm">API</a>
       </div>
@@ -111,7 +111,7 @@ export default function Diagnostics() {
           <Stat label={t("appUptime")} value={dur(s.process_uptime_s)} testId="diag-app-uptime" />
           <Stat label={t("sysUptime")} value={dur(s.system_uptime_s)} />
           <Stat label="CPU" value={`${s.cpu_pct}% · ${s.cpu_count} cores`} />
-          <Stat label={t("temperature")} value={s.cpu_temp_c != null ? `${s.cpu_temp_c} °C` : "n.v.t."} tone={tempTone} testId="diag-cpu-temp" />
+          <Stat label={t("temperature")} value={s.cpu_temp_c != null ? `${s.cpu_temp_c} °C` : t("na")} tone={tempTone} testId="diag-cpu-temp" />
           <Stat label={t("memory")} value={`${s.mem_used_pct}% / ${s.mem_total_mb} MB`} tone={s.mem_used_pct > 90 ? "bad" : undefined} />
           {s.disk && <Stat label={t("disk")} value={`${s.disk.used_pct}% / ${s.disk.total_gb} GB`} tone={s.disk.used_pct > 90 ? "bad" : undefined} />}
         </Card>

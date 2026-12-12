@@ -20,7 +20,7 @@ class RingHandler(logging.Handler):
     def emit(self, record):
         try:
             LOG_BUFFER.append({"ts": datetime.fromtimestamp(record.created, timezone.utc).isoformat(), "level": record.levelname,
-                               "logger": record.name, "message": record.getMessage()[:1000]})
+                               "logger": "uvicorn" if record.name == "uvicorn.error" else record.name, "message": record.getMessage()[:1000]})
         except Exception:
             pass
 

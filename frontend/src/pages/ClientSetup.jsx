@@ -79,6 +79,7 @@ const Discovery = ({ addr, pairedId, pickedId, onPick }) => {
           </button>
         </div>
         <p className="text-xs text-[#5A6E85] mt-2">{t("scanNote")}</p>
+        {window.location.protocol === "https:" && <p className="text-xs text-[#E64C09] font-semibold mt-1" data-testid="client-scan-https-warning">{t("httpsScan")}</p>}
       </details>
     </div>
   );
@@ -121,7 +122,10 @@ export default function ClientSetup() {
     const masterId = chosenId || (saved.master_url === url ? pairedId : null);
     saveClient({ ...loadClient(), name: name.trim(), master_url: url, master_id: masterId });
     localStorage.setItem(ROLE_KEY, "client");
-    axios.post(`${window.location.origin}/api/device/role`, { role: "client" }, { timeout: 1500 }).catch(() => {});
+    // Only switch this device's local server to client role if it is not the Master we pair with
+    axios.get(`${window.location.origin}/api/info`, { timeout: 1500 })
+      .then(({ data }) => data.master_id !== masterId && url !== window.location.origin && axios.post(`${window.location.origin}/api/device/role`, { role: "client" }, { timeout: 1500 }))
+      .catch(() => {});
     nav("/display");
   };
 

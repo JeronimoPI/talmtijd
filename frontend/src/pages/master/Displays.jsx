@@ -11,7 +11,7 @@ const ago = (iso) => {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : new Date(iso).toLocaleString();
 };
-const dur = (s) => (s == null ? "–" : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}u${Math.floor((s % 3600) / 60)}m`);
+  const dur = (s) => (s == null ? "–" : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m`);
 
 const NameCell = ({ d, onSave }) => {
   const [v, setV] = useState(d.name);
@@ -91,7 +91,7 @@ export default function Displays() {
                   <td className="px-3 py-2 text-xs">{d.resolution || "–"}</td>
                   <td className="px-3 py-2 text-xs">{d.orientation ? t(d.orientation) : "–"}</td>
                   <td className="px-3 py-2 text-xs">{d.version || "–"}</td>
-                  <td className="px-3 py-2 text-xs">{d.temperature != null ? `${d.temperature}°C` : "n.v.t."}</td>
+                  <td className="px-3 py-2 text-xs">{d.temperature != null ? `${d.temperature}°C` : t("na")}</td>
                   <td className="px-3 py-2 text-xs">{d.online ? dur(d.uptime_s) : "–"}</td>
                   <td className="px-3 py-2 text-xs">{d.connection_type || "–"}</td>
                   <td className="px-3 py-2">

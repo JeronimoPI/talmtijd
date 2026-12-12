@@ -314,6 +314,10 @@ async def ensure_seed():
     timer.status = "stopped"
 
 
+def device_role() -> str:
+    return settings_cache.get("device_role") or os.environ.get("DEFAULT_DEVICE_ROLE", "master")
+
+
 def public_settings(s: dict) -> dict:
     return {k: v for k, v in s.items() if k not in ("pin_hash", "pin_salt", "_id")}
 
@@ -406,7 +410,7 @@ async def info():
     s = settings_cache
     return {"app": "talmtijd", "master_id": s["master_id"], "master_name": s["master_name"],
             "event_name": s["event_name"], "language": s["language"], "version": VERSION, "server_ts": now_ms(),
-            "device_role": s.get("device_role", "master")}
+            "device_role": device_role()}
 
 
 class RoleIn(BaseModel):
@@ -430,7 +434,7 @@ async def set_device_role(body: RoleIn, request: Request, authorization: Optiona
 
 def own_beacon():
     s = settings_cache
-    if not s or s.get("device_role", os.environ.get("DEFAULT_DEVICE_ROLE", "master")) != "master":
+    if not s or device_role() != "master":
         return None
     return {"master_id": s["master_id"], "master_name": s["master_name"], "event_name": s["event_name"], "version": VERSION}
 
@@ -447,7 +451,7 @@ async def discovered_masters(request: Request):
     ids = [p["master_id"] for p in peers]
     for p in peers:
         p["duplicate_id"] = ids.count(p["master_id"]) > 1
-    return {"masters": peers, "this_device_role": settings_cache.get("device_role", "master")}
+    return {"masters": peers, "this_device_role": device_role()}
 
 
 @api.get("/diagnostics", tags=["diagnostics"], summary="Systeem- en schermgezondheid")
@@ -466,7 +470,7 @@ async def get_diagnostics(_=Depends(require_auth)):
     syncs = [h["sync_accuracy_ms"] for h in online if h["sync_accuracy_ms"] is not None]
     lats = [h["latency_ms"] for h in online if h["latency_ms"] is not None]
     return {
-        "version": VERSION, "master_id": settings_cache.get("master_id"), "device_role": settings_cache.get("device_role", "master"),
+        "version": VERSION, "master_id": settings_cache.get("master_id"), "device_role": device_role(),
         "system": diag.system_info(str(DATA_DIR)), "database": db_info, "network": {"ips": local_ips(), "http_port": HTTP_PORT,
         "discovery_error": discovery.error if discovery else "not started", "peers": discovery.list() if discovery else []},
         "connections": {"displays": len(hub.displays), "controls": len(hub.controls)}, "streamdeck": sd_status(),
@@ -843,7 +847,7 @@ async def startup():
     if os.environ.get("DISCOVERY_ENABLED", "1") == "1":
         discovery = Discovery(own_beacon, HTTP_PORT)
         await discovery.start()
-    logger.info("Talmtijd %s started (storage=%s, role=%s, master_id=%s)", VERSION, STORAGE, settings_cache.get("device_role", "master"), settings_cache.get("master_id"))
+    logger.info("Talmtijd %s started (storage=%s, role=%s, master_id=%s)", VERSION, STORAGE, device_role(), settings_cache.get("master_id"))
 
 
 @app.on_event("shutdown")

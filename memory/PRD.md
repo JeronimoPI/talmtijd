@@ -17,7 +17,14 @@
 - Settings: names/event, language, sync-loss mode, PIN change (other sessions revoked), login lockout, API key, backup/restore, change role.
 - Tested: iteration_1 backend 18/18, frontend all flows pass.
 
+## Implemented (2026-12-12) – Phase 2 part 1 (v1.1.0)
+- Multi-Master discovery: UDP beacon (port 41234) per Master, peer list, `/api/discovery/masters`, duplicate-ID flag; client setup lists Masters + subnet scan; pairing by Master-ID with unpair/re-pair warning; display auto re-finds its paired Master on a new IP.
+- Device role endpoint (`/api/device/role`, local or admin) controls beacon.
+- Diagnostics tab: system/uptime/CPU/temp/mem/disk, DB, connections, Stream Deck, network peers, display health with issues, recent commands, live log viewer (filter/search/download); rotating log files.
+- Desktop (Windows/macOS): JSON-file storage (`STORAGE=file`), launcher (app window / kiosk, autostart, reset role), PyInstaller spec, Inno Setup installer, macOS .app/.dmg script, GitHub Actions workflow. Launcher verified on Linux; installers NOT built/tested here.
+- Tested: iteration_2 backend 27/27, frontend all flows pass; follow-up i18n/role fixes applied.
+
 ## Backlog
-- P1 (Phase 2): multiple Masters discovery (mDNS), watchdog/diagnostics, log rotation, remote reboot via local agent, updates with rollback, Windows/macOS installers, VPN guide.
+- P1 (Phase 2 remaining): watchdog, remote reboot via local agent, updates with rollback/offline package, VPN guide.
 - P2 (Phase 3): sound + GPIO, 12h soak, 20-display test, measured sync report on real hardware.
 - Hardware-dependent parts (Stream Deck, kiosk, Pi scripts) not validated on hardware yet.

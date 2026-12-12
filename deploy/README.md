@@ -56,10 +56,29 @@ curl -X POST http://<master>:8001/api/timer/command -H "X-API-Key: KEY" -H "Cont
 - WebSocket: `ws://<master>:8001/api/ws/display?display_id=<id>` (schermen) en `/api/ws/control?token=<token>` (beheer).
 
 ## 7. Netwerk
-Kabel, wifi, eigen access point of 4G/5G-router. Voor verbindingen via het mobiele netwerk: zet Master en schermen in hetzelfde VPN (WireGuard of Tailscale) en gebruik het VPN-IP van de Master als adres. (Uitgebreide VPN-handleiding: fase 2.)
+Kabel, wifi, eigen access point of 4G/5G-router. Voor verbindingen via het mobiele netwerk: zet Master en schermen in hetzelfde VPN (WireGuard of Tailscale) en gebruik het VPN-IP van de Master als adres. Let op: automatisch vinden (UDP-broadcast) werkt meestal níet over VPN; vul dan het VPN-adres handmatig in.
+
+### Meerdere Masters en automatisch vinden
+- Elke Master heeft een eigen **Master-ID** (Instellingen) en zendt elke 2 s een UDP-baken uit op poort **41234** (naam, nummer, ID, poort). Masters zien elkaar (Diagnose → Andere Masters); een dubbele ID wordt gemarkeerd.
+- Schermset-up → **Masters op het netwerk**: kies de juiste Master (naam + nummer + ID). Het scherm wordt aan dat Master-ID gekoppeld en weigert daarna andere Masters ("Verkeerde Master"). Ontkoppelen kan in de schermset-up.
+- Wordt de Master onbereikbaar, dan zoekt het scherm elke 10 s naar hetzelfde Master-ID (bv. nieuw IP via DHCP) en verbindt automatisch opnieuw.
+- Een browser kan zelf geen UDP ontvangen. Vinden werkt daarom via (a) de lokale Talmtijd-server op laptops (desktop-app), (b) elke bereikbare Master (die kent de andere Masters), of (c) **Netwerk scannen** (subnet, bv. 192.168.1.1–254).
+- Firewall: TCP 8001 en UDP 41234 openzetten (de Windows-installer doet dit optioneel).
+
+## 7b. Diagnose
+Beheerscherm → **Diagnose** (ververst elke 2 s): versie, uptime, CPU, temperatuur, geheugen, opslag, database, verbindingen, Stream Deck, netwerk/andere Masters, gezondheid per scherm (offline, sync > 100 ms, trage verbinding, geen recent contact), recente commando's en een live logboek (filter, zoeken, downloaden). Logbestanden roteren automatisch (5 × 2 MB) in `logs/`.
+
+## 7c. Windows en macOS (laptops)
+De desktop-app bevat Master én Client, zonder MongoDB (gegevens in één JSON-bestand) en zonder internet.
+- **Windows**: `Talmtijd-Setup.exe` → installeren (optioneel: bureaubladicoon, automatisch starten, firewallregels). Data: `%APPDATA%\Talmtijd`.
+- **macOS**: `Talmtijd.dmg` → sleep naar Programma's. Niet-ondertekend: eerste keer rechtsklik → Open. Data: `~/Library/Application Support/Talmtijd`.
+- Bij eerste start kies je Master of Client in het venster. Master opent als app-venster; Client start daarna altijd schermvullend (kiosk). Rol opnieuw kiezen: snelkoppeling "rol opnieuw kiezen" of `Talmtijd --reset-role`.
+- Opties: `--kiosk`, `--no-browser`, `--port 8001`, `--install-autostart`, `--remove-autostart`.
+- Vereist Google Chrome of Microsoft Edge (Edge staat standaard op Windows). Stream Deck via USB werkt zonder Elgato-software (hidapi wordt meegeleverd). Sluit de Elgato-app af als die het apparaat bezet houdt.
+- **Bouwen**: GitHub Actions-workflow `.github/workflows/desktop-installers.yml` (handmatig starten of tag `v*`) levert beide installers; lokaal met `deploy/desktop/build_windows.ps1` of `deploy/desktop/build_macos.sh`.
 
 ## 8. Back-up
 Instellingen → Back-up downloaden / Herstellen uit bestand (instellingen, profielen, schermnamen, Stream Deck-indeling).
 
 ## Fase 2 / 3 (nog niet gebouwd)
-Meerdere Masters met automatische vindbaarheid, watchdog/diagnose, Windows/macOS-installers, geluid en GPIO, duurtest 12 uur, test met 20 schermen.
+Watchdog, herstarten op afstand via lokale agent, updates met rollback, geluid en GPIO, duurtest 12 uur, test met 20 schermen.
