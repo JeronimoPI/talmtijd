@@ -7,8 +7,13 @@ import { api, errMsg } from "../../lib/api";
 const GroupRow = ({ g, masters, run, t }) => (
   <div className="rounded-xl border-2 border-[#E2E8F0] p-3" data-testid={`group-row-${g.id}`}>
     <div className="flex items-center gap-2">
-      <input data-testid={`group-name-input-${g.id}`} className="tt-input !min-h-[36px] font-bold flex-1" defaultValue={g.name}
-        onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && run(() => api.patch(`/registry/groups/${g.id}`, { name: e.target.value.trim() }))} />
+      <input key={g.name} data-testid={`group-name-input-${g.id}`} className="tt-input !min-h-[36px] font-bold flex-1 min-w-0" defaultValue={g.name} maxLength={40}
+        onBlur={async (e) => {
+          const el = e.target;
+          const v = el.value.trim();
+          if (!v || v === g.name) { el.value = g.name; return; }
+          if (!(await run(() => api.patch(`/registry/groups/${g.id}`, { name: v })))) el.value = g.name;
+        }} />
       <span className="text-xs text-[#5A6E85] whitespace-nowrap" data-testid={`group-count-${g.id}`}>{g.online}/{g.count} {t("members")}</span>
     </div>
     <select data-testid={`group-master-select-${g.id}`} title={t("groupAssignHint")} disabled={!g.count} className="tt-input !min-h-[38px] w-full mt-2"
@@ -18,9 +23,9 @@ const GroupRow = ({ g, masters, run, t }) => (
       <option value="">{t("unassignedOpt")}</option>
       {masters.map((m) => <option key={m.id} value={m.id}>{m.name}{m.online ? "" : ` (${t("offline")})`}</option>)}
     </select>
-    <div className="flex gap-1 mt-2">
+    <div className="flex flex-wrap gap-1 mt-2">
       <button data-testid={`group-blackout-${g.id}`} disabled={!g.count} onClick={() => run(() => api.post(`/registry/groups/${g.id}/action`, { action: g.blackout ? "show" : "blackout" }))}
-        className={`tt-btn tt-btn-sm flex-1 ${g.blackout ? "tt-btn-orange" : "tt-btn-navy"}`}>
+        className={`tt-btn tt-btn-sm flex-1 min-w-[9rem] ${g.blackout ? "tt-btn-orange" : "tt-btn-navy"}`}>
         {g.blackout ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}{g.blackout ? t("groupShow") : t("groupBlackout")}
       </button>
       <button data-testid={`group-approve-${g.id}`} title={t("approveGroup")} disabled={!g.count} className="tt-btn tt-btn-light tt-btn-sm !px-2.5" onClick={() => run(() => api.post(`/registry/groups/${g.id}/action`, { action: "approve" }))}><Check className="w-4 h-4" /></button>
@@ -40,15 +45,18 @@ export const GroupsPanel = ({ groups, masters, reload }) => {
       if (errs) toast.error(`${errs} ${t("failed")}`); else toast.success(t("saved"));
     } catch (e) {
       toast.error(e.response?.data?.detail === "group_exists" ? t("ge_group_exists") : errMsg(e));
+      reload();
+      return false;
     }
     reload();
+    return true;
   };
-  const add = (e) => { e.preventDefault(); if (name.trim()) run(() => api.post("/registry/groups", { name: name.trim() })).then(() => setName("")); };
+  const add = async (e) => { e.preventDefault(); if (name.trim() && (await run(() => api.post("/registry/groups", { name: name.trim() })))) setName(""); };
   return (
     <div className="tt-card p-5" data-testid="groups-panel">
       <div className="flex items-center gap-2 mb-3"><Layers className="w-5 h-5 text-[#FF5E1A]" /><span className="tt-h1 text-base flex-1">{t("groups")}</span></div>
-      <form className="flex gap-2 mb-3" onSubmit={add}>
-        <input data-testid="group-create-input" className="tt-input !min-h-[40px] flex-1" maxLength={40} placeholder={t("groupName")} value={name} onChange={(e) => setName(e.target.value)} />
+      <form className="flex flex-wrap gap-2 mb-3" onSubmit={add}>
+        <input data-testid="group-create-input" className="tt-input !min-h-[40px] flex-1 min-w-[10rem]" maxLength={40} placeholder={t("groupName")} value={name} onChange={(e) => setName(e.target.value)} />
         <button data-testid="group-create-button" type="submit" disabled={!name.trim()} className="tt-btn tt-btn-orange tt-btn-sm"><Plus className="w-4 h-4" />{t("addGroup")}</button>
       </form>
       {groups.length === 0 ? <p className="text-sm text-[#5A6E85]" data-testid="groups-empty">{t("noGroups")}</p>

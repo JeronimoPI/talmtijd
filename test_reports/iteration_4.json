@@ -1,0 +1,39 @@
+{
+  "summary": "Tested display groups (backend + UI), per-screen and group blackout, and the direct Master fallback. New pytest file /app/backend/tests/test_groups_direct.py: 9 of 9 pass. It covers group CRUD, 401/403 (operator PIN 5678 set and reset afterwards), 409 group_exists, unknown group 400, all group actions and their skip rules, blackout pushed over the screen WS, and the direct fallback (direct info only for the remote M2, about 1 state per second, bad key or old rev gives unauthorized, unassign sends revoked and closes the socket, old key refused after rev bump). /tmp/t_direct.py passes. Registry outage test passes: backend stopped, the screen kept getting state rev 4 directly from M2; backend restarted and M2 reconnected. UI (Playwright, two contexts) passes: create group, set group per row and in bulk, group approve, group master select assigns the whole group (/screen counts down, data-link=registry), group blackout makes the display black and the button switches between Groep zwart and Groep tonen with a badge, show brings the countdown back, per-screen blackout works, group identify shows the overlay, the select shows 'mixed' for mixed members, group unassign and per-screen assign/unassign return to standby, rename shows up in the screen selects, a duplicate name gives a toast, delete asks for confirmation and keeps the screens with their group cleared.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST/PATCH /api/registry/groups", "issue": "A name of only spaces ('   ') passes min_length=1 and is saved as an empty name (200, name ''). Validate after strip() and return 400/422."},
+      {"endpoint": "DELETE /api/registry/groups/{gid}", "issue": "Unknown gid returns 200 instead of 404. Rename and action already return 404."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "GroupsPanel create form", "issue": "When create fails (e.g. 409 group_exists), the typed name is still cleared, because .then(() => setName('')) runs even though run() swallows the error.", "selector": "[data-testid=group-create-input]", "priority": "LOW"},
+      {"component": "GroupsPanel rename", "issue": "The input uses defaultValue. After a failed rename (409) it keeps the rejected text, and it does not update when the name changes elsewhere.", "selector": "[data-testid^=group-name-input-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/master/displays on mobile (390px)", "issues": ["The groups panel and the screens table run past the right edge of the viewport: the Groep maken button and the blackout button labels are cut off. The table causes horizontal overflow. Desktop at 1920 looks fine."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_groups_direct.py", "/app/test_reports/pytest/pytest_groups_direct.xml"],
+  "action_items": [
+    "Reject group names that are only whitespace (validate after strip)",
+    "Return 404 from DELETE /api/registry/groups/{gid} for an unknown id",
+    "GroupsPanel: only clear the create input after a successful create; make the rename input controlled or reset it on error",
+    "Fix horizontal overflow of the Schermen page on mobile widths"
+  ],
+  "critical_code_review_comments": [
+    "direct_key is an HMAC with the shared master_join_key. Every Master that joins knows this key, so it can compute direct keys for screens assigned to other Masters. The exposure is low because the key only works on the Master the screen is assigned to and the allow-list must match. Consider a per-Master secret.",
+    "Screen.jsx fallback: after 'revoked'/'unauthorized', useSyncSocket probably keeps reconnecting with the same rev/key until a new screen message arrives (a reconnect loop against the Master during an outage). Consider stopping the direct socket after revoked.",
+    "Rotating the join key changes all direct keys. The registry only re-pushes when a Master reconnects or something is reassigned, so screens could hold stale keys until then.",
+    "If the remote Master's /api/ws/direct uses plain ws:// (address http://...) while /screen is served over https, the browser blocks it as mixed content. The fallback only works on a LAN over http or with an https Master address. Worth documenting."
+  ],
+  "updated_files": ["/app/backend/tests/test_groups_direct.py"],
+  "success_rate": {"backend": "100% (9/9 pytest + reference direct script + outage test)", "frontend": "100% of the requested flows (minor UX/design notes)"},
+  "seed_data_creation": "None kept. TEST_ screens and groups I created were deleted by id. Left in place because they predate my run (main agent's earlier t_direct run): group 'Jury 9252' (G-6f20fa97) and screen 'Test Direct' (9252847e...). Operator PIN set to 5678 during the test and reset to '' (operator_pin_enabled=false).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && python3 -m pytest tests/test_groups_direct.py -n 0. The direct test needs Master 02 on localhost:8002 (restart command is in the review request). The backend was stopped and restarted once for the outage test and is running again. The browser cannot reach the direct fallback (M2 is localhost only)."
+}

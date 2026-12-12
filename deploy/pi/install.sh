@@ -8,7 +8,7 @@ APP_DIR=/opt/talmtijd
 CONF_DIR=/etc/talmtijd
 DATA_DIR=/var/lib/talmtijd
 SRC_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-ROLE=""; MASTER_URL=""; NAME="$(hostname)"; REGISTRY_URL=""; JOIN_KEY=""
+ROLE=""; MASTER_URL=""; NAME="$(hostname)"; REGISTRY_URL=""; JOIN_KEY=""; PUBLIC_URL=""
 RUN_USER="${SUDO_USER:-pi}"
 
 while [[ $# -gt 0 ]]; do
@@ -18,6 +18,7 @@ while [[ $# -gt 0 ]]; do
     --name) NAME="$2"; shift 2 ;;
     --registry) REGISTRY_URL="$2"; shift 2 ;;   # master: join a central Display Registry
     --join-key) JOIN_KEY="$2"; shift 2 ;;
+    --public-url) PUBLIC_URL="$2"; shift 2 ;;   # address screens use for the direct fallback (default: http://<first IP>:8001)
     *) echo "Unknown option $1"; exit 1 ;;
   esac
 done
@@ -75,6 +76,7 @@ if [[ "$ROLE" == "master" ]]; then
   "$APP_DIR/venv/bin/pip" install --upgrade pip
   "$APP_DIR/venv/bin/pip" install fastapi uvicorn[standard] motor python-dotenv python-multipart pillow streamdeck psutil
 
+  if [[ -n "$REGISTRY_URL" && -z "$PUBLIC_URL" ]]; then PUBLIC_URL="http://$(hostname -I | awk '{print $1}'):8001"; fi
   cat > "$APP_DIR/backend/.env" <<EOF
 MONGO_URL=mongodb://127.0.0.1:27017
 DB_NAME=talmtijd
@@ -84,6 +86,7 @@ UPLOAD_DIR=$DATA_DIR/uploads
 STREAMDECK_ENABLED=1
 REGISTRY_URL=$REGISTRY_URL
 REGISTRY_JOIN_KEY=$JOIN_KEY
+PUBLIC_URL=$PUBLIC_URL
 EOF
 
   # Frontend build (empty backend URL => same origin as the Master)

@@ -25,6 +25,12 @@
 - Tested: iteration_3 backend 15/15 + remote-master scenario, frontend full acceptance flow.
 - NOT verified on real hardware: Pi agent/reboot/hardware watchdog, desktop installers (Windows/macOS) not built.
 
+## Implemented (2026-12-12) – v1.2 additions
+- Direct fallback Master→screen: registry gives screens assigned to a REMOTE Master `direct:{url, key}` (key = HMAC(join key, sid|mid|rev)); registry sends each remote Master an allowlist `{sid: rev}` (persisted in Master db `settings.direct_allow`); screen switches to `/api/ws/direct` after ~3 s of registry loss / no relayed state, reverts automatically; reassign/unassign → `revoked`. Screen caches last screen/config in localStorage so it can run on cached data after a reboot during outage. Needs PUBLIC_URL on the extra Master (install.sh sets it) and http reachability. No fallback for screens on the registry's own Master.
+- Display groups: `screen_groups` collection, CRUD + `/api/registry/groups/{gid}/action` (assign/unassign/blackout/show/identify/approve); per-screen blackout; Groups panel + group column + bulk set-group in Schermen tab.
+- Tested: iteration_4 (backend 9/9 new pytest `tests/test_groups_direct.py`, real registry-outage test, frontend flows). Browser-level direct fallback not testable in preview (Master 02 only on pod localhost).
+- Laptop installers: GitHub workflow exists but NOT run (needs repo via Save to GitHub); real Windows/Mac testing must be done by the user.
+
 ## Implemented (2026-12-12) – Phase 2 part 1 (v1.1.0)
 - Multi-Master discovery: UDP beacon (port 41234) per Master, peer list, `/api/discovery/masters`, duplicate-ID flag; client setup lists Masters + subnet scan; pairing by Master-ID with unpair/re-pair warning; display auto re-finds its paired Master on a new IP.
 - Device role endpoint (`/api/device/role`, local or admin) controls beacon.
@@ -33,6 +39,6 @@
 - Tested: iteration_2 backend 27/27, frontend all flows pass; follow-up i18n/role fixes applied.
 
 ## Backlog
-- P1 (Phase 2 remaining): watchdog, remote reboot via local agent, updates with rollback/offline package, VPN guide.
+- P1: run desktop-installers workflow on GitHub + test Setup.exe/.dmg on real laptops; VPN guide; operator access to group blackout (currently admin only).
 - P2 (Phase 3): sound + GPIO, 12h soak, 20-display test, measured sync report on real hardware.
 - Hardware-dependent parts (Stream Deck, kiosk, Pi scripts) not validated on hardware yet.

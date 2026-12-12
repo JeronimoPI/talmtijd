@@ -523,6 +523,8 @@ def build_router(reg: Registry, require_admin):
     @r.post("/registry/groups", tags=["registry"])
     async def create_group(body: GroupIn, _=Depends(require_admin)):
         name = body.name.strip()
+        if not name:
+            raise HTTPException(422, "name_required")
         if await reg.db.screen_groups.find_one({"name": name}):
             raise HTTPException(409, "group_exists")
         doc = {"id": "G-" + secrets.token_hex(4), "name": name, "created_at": reg.c.iso_now()}
@@ -531,6 +533,8 @@ def build_router(reg: Registry, require_admin):
 
     @r.patch("/registry/groups/{gid}", tags=["registry"])
     async def rename_group(gid: str, body: GroupIn, _=Depends(require_admin)):
+        if not body.name.strip():
+            raise HTTPException(422, "name_required")
         if await reg.db.screen_groups.find_one({"name": body.name.strip(), "id": {"$ne": gid}}):
             raise HTTPException(409, "group_exists")
         res = await reg.db.screen_groups.update_one({"id": gid}, {"$set": {"name": body.name.strip()}})
@@ -540,6 +544,8 @@ def build_router(reg: Registry, require_admin):
 
     @r.delete("/registry/groups/{gid}", tags=["registry"], summary="Groep verwijderen (schermen blijven bestaan)")
     async def delete_group(gid: str, _=Depends(require_admin)):
+        if not await reg.db.screen_groups.find_one({"id": gid}):
+            raise HTTPException(404, "Group not found")
         await reg.db.screens.update_many({"group": gid}, {"$set": {"group": ""}})
         await reg.db.screen_groups.delete_one({"id": gid})
         return {"ok": True}

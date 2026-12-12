@@ -132,17 +132,17 @@ export default function Registry() {
         </div>
       )}
 
-      <div className="grid 2xl:grid-cols-[minmax(0,1fr)_400px] gap-5 items-start">
-        <div className="space-y-3">
+      <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_400px] gap-5 items-start">
+        <div className="space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-center">
             {FILTERS.map((f) => (
               <button key={f} data-testid={`screen-filter-${f}`} onClick={() => setFilter(f)} className={`tt-btn tt-btn-light tt-btn-sm ${filter === f ? "tt-btn-sel" : ""}`}>
                 {t(`f_${f}`)} <span className="opacity-70">{screens.filter((d) => match(d, f)).length}</span>
               </button>
             ))}
-            <div className="relative ml-auto">
+            <div className="relative ml-auto w-full sm:w-auto">
               <Search className="w-4 h-4 absolute left-3 top-3.5 text-[#5A6E85]" />
-              <input data-testid="screen-search-input" className="tt-input !min-h-[44px] !pl-9 w-64" placeholder={t("searchScreens")} value={q} onChange={(e) => setQ(e.target.value)} />
+              <input data-testid="screen-search-input" className="tt-input !min-h-[44px] !pl-9 w-full sm:w-64" placeholder={t("searchScreens")} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
           </div>
           {sel.length > 0 && (
@@ -229,7 +229,7 @@ export default function Registry() {
             </div>
           )}
         </div>
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           <GroupsPanel groups={groups} masters={activeMasters} reload={() => { loadGroups().catch(() => {}); loadDisplays(); }} />
           <MastersPanel masters={masters} reload={loadMasters} settings={settings} />
         </div>
