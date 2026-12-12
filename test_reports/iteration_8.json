@@ -1,0 +1,31 @@
+{
+  "summary": "Frontend-only test of the transparent livestream profile and the ProgressBar Start fix. PROFILES (/master/profiles, PIN 1234): the seeded 'Livestream' profile (profile-tab-livestream) has transparent_bg and text_shadow set to true and a custom layout. The time element sits at 88%/86% in the preview, i.e. bottom-right. Both switches are checked. The bg color field is hidden. profile-preview-frame shows the checkerboard gradient. profile-preview-clock has data-transparent='true' and a computed background of rgba(0,0,0,0), and the time text has the text-shadow. profile-stream-hint shows <origin>/screen?name=Livestream. On a TEST_ copy (bg #112233), turning both switches on gave the same preview behaviour live. Saving showed the 'Opgeslagen' toast, and GET /api/profiles returned transparent_bg and text_shadow as true with bg_color #112233 kept. /SCREEN: /screen?name=TEST_Livestream announced itself and was approved through the Schermen UI. I assigned it to Master 01 M-8DE18E and chose the Livestream profile. Result: screen-page has class bg-transparent; html, body, root and clock all compute to rgba(0,0,0,0); the custom layout is rendered; the time '1:00' is visible with a text-shadow. Blackout (Bediening timer-blackout-toggle) hid the time element and the page stayed fully transparent, not black. 'Toon' brought it back. Switching to Atleet gave bg-black, root and clock rgb(0,0,0), no shadow, and body back to rgb(244,246,249). Switching back to Livestream made everything transparent again. PROGRESSBAR: on Start, a 150-frame rAF trace of scaleX went 0.75 -> 0.74999 -> ... -> 0.709 with no increase at all, for both livestream and jury. The iteration-7 jump is fixed. REGRESSION: atleet, publiek, compact, led and staand are not transparent (rgb(0,0,0), no checker, bg field visible, switch off). The Indeling editor still works: all 6 layout-element rows are there and the time x slider moved the preview from 88% to 83% live. There were no console errors from the app.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/displays/{id}", "issue": "Returns {ok:true} but does nothing for registry screens. It deletes from the legacy db.displays collection, while GET /api/displays lists from registry.list_screens(). The record stays in the list. Only DELETE /api/registry/screens/{id} actually removes it. This is misleading for API users: either route the legacy endpoint to registry removal or return 404."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Screen.jsx auto-announce (?name=)", "issue": "Each fresh load of /screen?name=X creates two registry records about 65 ms apart (for example 5268b859 and f6e7e6ff at 23:46:00.789 and .854). One becomes an orphaned offline 'pending/approved' entry. Cause: the useEffect on line 133 runs twice under React.StrictMode (dev) and has no in-flight guard, and each call generates a new uuid. Production builds don't double-run effects, but it is still fragile, for example on a remount. Fix: guard with a useRef (announcing.current) or reuse a uuid that is persisted before the request.", "selector": "[data-testid=pending-requests]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "LOW: add a ref guard to the auto-announce useEffect in Screen.jsx so it cannot announce twice (StrictMode/remount) and leave duplicate pending screens.",
+    "LOW: make legacy DELETE /api/displays/{id} remove registry screens (or return 404/410) instead of a silent ok."
+  ],
+  "critical_code_review_comments": [
+    "profile-stream-hint always shows ?name=Livestream. That is fine as the default, but if a user creates several transparent profiles, they all suggest the same screen name. Consider using the profile name.",
+    "Screen.jsx transparent effect sets the inline background on html and body and restores the previous values on cleanup. This works (verified). The standby/pending pages before approval still paint #0A0F1A. That is expected, but in OBS a dark rectangle shows until approval. Consider mentioning this in the hint."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped)", "frontend": "100% of the requested checks pass; 2 LOW side findings"},
+  "seed_data_creation": "Nothing kept. The TEST_it8_toggle profile (6294c924aa) was deleted. Six TEST_Livestream screens (including the StrictMode duplicates) were deleted by id with DELETE /api/registry/screens/{id}. The timer blackout was toggled briefly and then cleared with 'Toon'; state is stopped/60 s with blackout false. The seeded profiles were not modified; the livestream slider change was never saved. Note: the jury profile has bg_color #669c35 (user data, already present before this run, not changed by me). 'Hallokes scherm' was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Each browser session gets a new screen uuid. Read it from localStorage tt_screen.uuid (it equals the registry id) and approve with pending-approve-{uuid}. Delete screens with DELETE /api/registry/screens/{id}, not /api/displays/{id}. Login with POST /api/auth/login {pin:'1234'} -> Bearer token."
+}

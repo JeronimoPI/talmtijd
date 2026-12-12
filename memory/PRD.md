@@ -31,6 +31,15 @@
 - Tested: iteration_4 (backend 9/9 new pytest `tests/test_groups_direct.py`, real registry-outage test, frontend flows). Browser-level direct fallback not testable in preview (Master 02 only on pod localhost).
 - Laptop installers: GitHub workflow exists but NOT run (needs repo via Save to GitHub); real Windows/Mac testing must be done by the user.
 
+## Implemented (2026-12-12) – offline/network, operator groups, deck groups, layout, livestream
+- Operator PIN: GET groups (id,name,count,online,blackout only) + group blackout/show; everything else admin (403). Control page group toggle card.
+- Stream Deck actions group_blackout_toggle / group_blackout / group_show (value = group id; key red when group black); also via POST /api/timer/command {command, group_id}.
+- Offline: `deploy/offline_assets.py` strips CDN/fonts/analytics from build index.html and fails the build on external runtime assets (wired into install.sh, build_windows.ps1, build_macos.sh, make_update_package.py). Fonts via @fontsource, QR via local `qrcode` lib. Master clock `now_ms` monotonic-based (wrong Pi date irrelevant).
+- Network tab (`network.py`, `/api/network/*`): modes existing / own AP (SSID, password, IP, netmask, DHCP range, channel, interface; validation incl. subnet conflict) / remote WireGuard (.conf upload); fallback AP after 60 s (`talmtijd-netfallback.service`); root helper `deploy/pi/talmtijd-net` (nmcli) via sudoers; port 80→8001 nft redirect (`talmtijd-port80`), `talmtijd.local` via avahi (`talmtijd-mdns`, registry Master only); `/admin` → /master. Apply only on installed Pi (preview: save/validate only). NOT tested on real Pi.
+- CI: macOS matrix macos-15 (arm64) + macos-15-intel (x86_64), arch verified with lipo, artifacts Talmtijd-macOS-<arch>.dmg. NOT pushed/run (needs Save to GitHub + GitHub connection).
+- Profiles: custom layout mode (x/y/size per element: time, title, event, logo, club logo, progress + width) in `lib/layout.js`/`LayoutEditor.jsx`; smooth rAF progress bar (`ProgressBar.jsx`); transparent background + text shadow (seed profile `livestream`, OBS URL /screen?name=Livestream), body transparent on /screen.
+- Tests: iterations 5–8 all pass (tests/test_offline_network_groups.py etc.).
+
 ## Implemented (2026-12-12) – Phase 2 part 1 (v1.1.0)
 - Multi-Master discovery: UDP beacon (port 41234) per Master, peer list, `/api/discovery/masters`, duplicate-ID flag; client setup lists Masters + subnet scan; pairing by Master-ID with unpair/re-pair warning; display auto re-finds its paired Master on a new IP.
 - Device role endpoint (`/api/device/role`, local or admin) controls beacon.

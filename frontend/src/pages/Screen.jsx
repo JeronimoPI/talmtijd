@@ -116,7 +116,10 @@ export default function Screen() {
   const agent = useAgent(me.agent_key);
   useCrashReload();
 
+  const announcing = useRef(false);
   const doAnnounce = useCallback(async (name) => {
+    if (announcing.current) return;  // one request at a time (remounts / double effects)
+    announcing.current = true;
     setErr("");
     try {
       const reg = await announce(base, name);
@@ -126,6 +129,8 @@ export default function Screen() {
       setMe(next);
     } catch (e) {
       setErr(e.response?.status === 429 ? t("tooMany") : t("connFail"));
+    } finally {
+      announcing.current = false;
     }
   }, [base, t]);
 
