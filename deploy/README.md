@@ -69,6 +69,17 @@ Schermen kiezen nooit zelf een Master. Registratie, goedkeuring en toewijzing zi
 - **Schermgroepen**: maak in *Schermen → Schermgroepen* groepen (bv. *Jury verspringen*), kies per scherm de groep (of in bulk). Met één tik: hele groep aan een Master toewijzen of ontkoppelen, zwart maken/tonen, goedkeuren of identificeren. Zwart per scherm kan ook (oogje in de tabel); dat staat los van *Zwart scherm* op de Master.
 - Over VPN/4G: schermen hebben alleen een uitgaande verbinding naar het register nodig.
 
+## 6c. Volledig offline en netwerkmodi (vanaf v1.2)
+Alles draait lokaal: klok, register, `/screen`, SCHERMEN ZOEKEN, goedkeuren/toewijzen, synchronisatie, Stream Deck, beheer-login, opslag en QR-code. Geen CDN, Google Fonts, analytics, cloud-login of internet-NTP nodig (`deploy/offline_assets.py` controleert elke build en breekt de build af bij een externe bron).
+- Adressen: **`http://<Master-IP>/screen`** (schermen) en **`http://<Master-IP>/admin`** (beheer); poort 80 wordt lokaal doorgestuurd naar 8001 (`:8001` blijft werken). De register-Master is ook bereikbaar als **`http://talmtijd.local/screen`** (mDNS; werkt niet op elk apparaat – gebruik dan het IP).
+- Tabblad **Netwerk**: modus, IP Master/register, ethernet, wifi, access point, verbonden schermen + vertraging, internet (alleen informatief), aanmeld-URL met lokaal gemaakte QR-code.
+- **Modus 1 – Bestaand netwerk**: ethernet (DHCP of vast IP) en/of wifi van de locatie.
+- **Modus 2 – Eigen wifi**: de Pi maakt een access point (standaard SSID *Atletiek-Timing*, IP 192.168.10.100/24, DHCP 192.168.10.110–250, kanaal 6, wachtwoord willekeurig bij installatie – zichtbaar in het tabblad). DHCP alleen op de wifi-adapter; een subnet dat botst met een ander netwerk wordt geweigerd.
+- **Automatische terugval**: vindt de Pi bij het opstarten na 60 s geen netwerk, dan start hij zijn eigen wifi (uit te zetten).
+- **Modus 3 – Op afstand**: gerouteerd netwerk of 4G/5G met **WireGuard** (.conf uploaden in het tabblad).
+- Toepassen gebeurt via NetworkManager (`/opt/talmtijd/bin/talmtijd-net`, alleen dit script mag via sudo). Op laptops/preview kan alleen worden opgeslagen.
+- Tijd: de klok van de Master is monotoon; schermen synchroniseren rechtstreeks met de Master. Een verkeerde of verspringende systeemdatum op de Pi heeft geen invloed op de countdown.
+
 ## 7. Netwerk
 Kabel, wifi, eigen access point of 4G/5G-router. Voor verbindingen via het mobiele netwerk: zet Master en schermen in hetzelfde VPN (WireGuard of Tailscale) en gebruik het VPN-IP van de Master als adres. Let op: automatisch vinden (UDP-broadcast) werkt meestal níet over VPN; vul dan het VPN-adres handmatig in.
 
@@ -85,7 +96,7 @@ Beheerscherm → **Diagnose** (ververst elke 2 s): versie, uptime, CPU, temperat
 ## 7c. Windows en macOS (laptops)
 De desktop-app bevat Master én Client, zonder MongoDB (gegevens in één JSON-bestand) en zonder internet.
 - **Windows**: `Talmtijd-Setup.exe` → installeren (optioneel: bureaubladicoon, automatisch starten, firewallregels). Data: `%APPDATA%\Talmtijd`.
-- **macOS**: `Talmtijd.dmg` → sleep naar Programma's. Niet-ondertekend: eerste keer rechtsklik → Open. Data: `~/Library/Application Support/Talmtijd`.
+- **macOS**: `Talmtijd-macOS-arm64.dmg` (Apple Silicon) of `Talmtijd-macOS-x86_64.dmg` (Intel) → sleep naar Programma's. Niet-ondertekend: eerste keer rechtsklik → Open. Data: `~/Library/Application Support/Talmtijd`.
 - Bij eerste start kies je Master of Client in het venster. Master opent als app-venster; Client start daarna altijd schermvullend (kiosk). Rol opnieuw kiezen: snelkoppeling "rol opnieuw kiezen" of `Talmtijd --reset-role`.
 - Opties: `--kiosk`, `--no-browser`, `--port 8001`, `--install-autostart`, `--remove-autostart`.
 - Vereist Google Chrome of Microsoft Edge (Edge staat standaard op Windows). Stream Deck via USB werkt zonder Elgato-software (hidapi wordt meegeleverd). Sluit de Elgato-app af als die het apparaat bezet houdt.

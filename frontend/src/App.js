@@ -6,6 +6,7 @@ import Setup from "./pages/Setup";
 import Login from "./pages/Login";
 import Screen from "./pages/Screen";
 import Registry from "./pages/master/Registry";
+import Network from "./pages/master/Network";
 import Updates from "./pages/master/Updates";
 import MasterLayout from "./pages/master/MasterLayout";
 import Control from "./pages/master/Control";
@@ -26,6 +27,7 @@ function App() {
           <Route path="/client-setup" element={<ToScreen />} />
           <Route path="/screen" element={<Screen />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/admin" element={<Navigate to="/master" replace />} />
           <Route path="/display" element={<ToScreen />} />
           <Route path="/master" element={<MasterLayout />}>
             <Route index element={<Control />} />
@@ -34,6 +36,7 @@ function App() {
             <Route path="profiles" element={<Profiles />} />
             <Route path="streamdeck" element={<StreamDeck />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="network" element={<Network />} />
             <Route path="diagnostics" element={<Diagnostics />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

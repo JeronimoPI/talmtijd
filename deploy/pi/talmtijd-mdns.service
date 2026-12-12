@@ -1,0 +1,13 @@
+[Unit]
+Description=Talmtijd local hostname talmtijd.local (mDNS alias, no internet needed)
+After=avahi-daemon.service network-online.target
+Requires=avahi-daemon.service
+
+[Service]
+# Publishes talmtijd.local for the first local IPv4 address; restarted after network changes
+ExecStart=/bin/sh -c 'IP=$(hostname -I | cut -d" " -f1); exec /usr/bin/avahi-publish -a -R talmtijd.local "$IP"'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

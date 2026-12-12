@@ -9,7 +9,8 @@ import { useMaster } from "./MasterContext";
 
 const MODELS = { mini: { name: "Mini", cols: 3, keys: 6 }, mk2: { name: "MK.2", cols: 5, keys: 15 }, xl: { name: "XL", cols: 8, keys: 32 } };
 const ICONS = { play: Play, pause: Pause, stop: Square, reset: RotateCcw, restart: RotateCw, plus: Plus, minus: Minus, blackout: SquareSlash };
-const ACTIONS = ["none", "toggle", "start", "pause", "resume", "stop", "reset", "restart", "select", "adjust", "blackout", "show", "blackout_toggle", "timer_display", "status_displays", "page_next", "page_prev", "page_goto"];
+const ACTIONS = ["none", "toggle", "start", "pause", "resume", "stop", "reset", "restart", "select", "adjust", "blackout", "show", "blackout_toggle", "timer_display", "status_displays", "group_blackout_toggle", "group_blackout", "group_show", "page_next", "page_prev", "page_goto"];
+const GROUP_ACTIONS = ["group_blackout_toggle", "group_blackout", "group_show"];
 const NEEDS_VALUE = ["select", "adjust", "page_goto"];
 const blankKey = () => ({ action: "none", value: null, label: "", icon: "", bg: "#0B1528", fg: "#FFFFFF", long_action: "none", long_value: null });
 
@@ -27,20 +28,38 @@ const KeyFace = ({ k, selected, onClick, idx }) => {
   );
 };
 
+const GroupValue = ({ k, field, onChange, t }) => {
+  const [groups, setGroups] = useState([]);
+  useEffect(() => { api.get("/registry/groups").then((r) => setGroups(r.data)).catch(() => {}); }, []);
+  const pick = (gid) => {
+    const g = groups.find((x) => x.id === gid);
+    onChange({ ...k, [field]: gid || null, ...(field === "value" && g && !k.label ? { label: g.name.slice(0, 10).toUpperCase(), icon: k.icon || "blackout" } : {}) });
+  };
+  return (
+    <Field label={t("group")}>
+      <select data-testid={`deck-key-${field === "value" ? "" : "long-"}group-select`} className="tt-input" value={k[field] || ""} onChange={(e) => pick(e.target.value)}>
+        <option value="">{t("chooseGroup")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+    </Field>
+  );
+};
+
 const KeyEditor = ({ k, onChange }) => {
   const { t } = useI18n();
-  const set = (f, v) => onChange({ ...k, [f]: v });
+  const set = (f, v) => onChange({ ...k, [f]: v, ...(f === "action" && GROUP_ACTIONS.includes(v) !== GROUP_ACTIONS.includes(k.action) ? { value: null } : {}) });
   const actOpts = ACTIONS.map((a) => [a, t(`act_${a}`)]);
   return (
     <div className="space-y-4" data-testid="deck-key-editor">
       <div className="grid sm:grid-cols-2 gap-4">
         <Field label={t("action")}><Select testId="deck-key-action-select" value={k.action} onChange={(v) => set("action", v)} options={actOpts} /></Field>
         {NEEDS_VALUE.includes(k.action) && <Field label={`${t("value")} (s / #)`}><input data-testid="deck-key-value-input" type="number" className="tt-input" value={k.value ?? ""} onChange={(e) => set("value", e.target.value === "" ? null : Number(e.target.value))} /></Field>}
+        {GROUP_ACTIONS.includes(k.action) && <GroupValue k={k} field="value" onChange={onChange} t={t} />}
         <Field label={t("label")}><input data-testid="deck-key-label-input" className="tt-input" value={k.label} maxLength={10} onChange={(e) => set("label", e.target.value)} /></Field>
         <Field label={t("icon")}><Select testId="deck-key-icon-select" value={k.icon || ""} onChange={(v) => set("icon", v)} options={[["", "–"], ...Object.keys(ICONS).map((i) => [i, i])]} /></Field>
         <ColorField testId="deck-key-bg-color" label={t("bgColor")} value={k.bg} onChange={(v) => set("bg", v)} />
         <ColorField testId="deck-key-fg-color" label={t("fgColor")} value={k.fg} onChange={(v) => set("fg", v)} />
         <Field label={t("longAction")}><Select testId="deck-key-long-action-select" value={k.long_action || "none"} onChange={(v) => set("long_action", v)} options={actOpts} /></Field>
+        {GROUP_ACTIONS.includes(k.long_action) && <GroupValue k={k} field="long_value" onChange={onChange} t={t} />}
         {NEEDS_VALUE.includes(k.long_action) && <Field label={`${t("value")} (${t("longPress")})`}><input type="number" className="tt-input" value={k.long_value ?? ""} onChange={(e) => set("long_value", e.target.value === "" ? null : Number(e.target.value))} /></Field>}
       </div>
       <button className="tt-btn tt-btn-light tt-btn-sm" onClick={() => onChange(blankKey())}><Trash2 className="w-4 h-4" /> {t("clear")}</button>

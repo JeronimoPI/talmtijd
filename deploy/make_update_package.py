@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -56,6 +57,7 @@ def main():
     build = root / "frontend" / "build"
     if not (build / "index.html").exists():
         raise SystemExit("frontend/build missing – run with --build")
+    subprocess.run([sys.executable, str(root / "deploy" / "offline_assets.py"), str(build)], check=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         pkg = Path(tmp) / f"talmtijd-{version}"

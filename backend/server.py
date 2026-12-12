@@ -24,6 +24,7 @@ from discovery import Discovery, local_ips
 from streamdeck_service import StreamDeckService
 from updates import UpdateError, Updates
 from registry import DirectHub, Registry, build_router
+from network import Network, NetworkIn, NetError, interfaces as net_interfaces
 from types import SimpleNamespace
 
 ROOT_DIR = Path(__file__).parent
@@ -62,8 +63,12 @@ app = FastAPI(
 api = APIRouter(prefix="/api")
 
 
+_BOOT_WALL, _BOOT_MONO = time.time(), time.monotonic()
+
+
 def now_ms() -> int:
-    return int(time.time() * 1000)
+    """Master reference clock: monotonic (immune to a wrong or jumping system date/NTP); clients sync to it by ping."""
+    return int((_BOOT_WALL + time.monotonic() - _BOOT_MONO) * 1000)
 
 
 def iso_now() -> str:
@@ -142,8 +147,9 @@ class LoginIn(BaseModel):
 
 
 class CommandIn(BaseModel):
-    command: str = Field(description="start|pause|resume|toggle|stop|reset|restart|select|set|adjust|blackout|show|blackout_toggle")
+    command: str = Field(description="start|pause|resume|toggle|stop|reset|restart|select|set|adjust|blackout|show|blackout_toggle|group_blackout|group_show|group_blackout_toggle")
     seconds: Optional[float] = None
+    group_id: Optional[str] = Field(None, max_length=20, description="for group_blackout|group_show|group_blackout_toggle")
 
 
 class SettingsIn(BaseModel):
@@ -377,6 +383,12 @@ async def token_valid(token: Optional[str]) -> bool:
 
 # ---------------- Command execution ----------------
 async def execute_command(cmd: str, seconds, source: str = "api") -> dict:
+    if cmd in ("group_blackout", "group_show", "group_blackout_toggle"):  # Stream Deck group keys (value = group id)
+        gid = str(seconds or "")
+        action = ("show" if registry.group_blackout.get(gid) else "blackout") if cmd == "group_blackout_toggle" else cmd[6:]
+        res = await registry.group_action(gid, action)
+        logger.info("group %s %s from %s (%d screens)", gid, action, source, res["done"])
+        return timer.snapshot()
     timer.apply(cmd, float(seconds) if seconds not in (None, "") else None, settings_cache.get("auto_start_on_select", False))
     if cmd in ("select", "set"):
         await save_settings({"duration_ms": timer.duration_ms})
@@ -621,7 +633,7 @@ async def get_state():
 
 @api.post("/timer/command", tags=["timer"], summary="Klokcommando uitvoeren")
 async def timer_command(body: CommandIn, who=Depends(require_auth)):
-    return await execute_command(body.command, body.seconds, "api" if who == "api" else f"console:{who[8:]}")
+    return await execute_command(body.command, body.group_id if body.command.startswith("group_") else body.seconds, "api" if who == "api" else f"console:{who[8:]}")
 
 
 @api.get("/settings", tags=["settings"])
@@ -955,6 +967,84 @@ async def backup_settings(backup_id: str, _=Depends(require_admin)):
     return FileResponse(f, filename=f"talmtijd-settings-{backup_id}.json")
 
 
+# ---------------- Network (offline / local operation) ----------------
+network = Network(DATA_DIR, os.environ.get("INSTALL_ROOT", ""))
+
+
+def net_error(exc: NetError):
+    return HTTPException(400, str(exc))
+
+
+def site_urls(request: Request):
+    port = os.environ.get("PUBLIC_HTTP_PORT", str(HTTP_PORT))
+    suffix = "" if port == "80" else f":{port}"
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or f"localhost:{HTTP_PORT}"
+    ips = [f"http://{ip}{suffix}" for ip in local_ips()]
+    mdns = f"http://talmtijd.local{suffix}" if not os.environ.get("REGISTRY_URL") else None
+    return {"current": f"{proto}://{host}", "by_ip": ips, "mdns": mdns}
+
+
+@api.get("/network/status", tags=["network"], summary="Netwerkstatus (internet is informatief, nooit vereist)")
+async def network_status(request: Request, _=Depends(require_admin)):
+    cfg = network.load()
+    screens = await registry.list_screens()
+    online = [d for d in screens if d.get("online")]
+    lats = [d["latency_ms"] for d in online if d.get("latency_ms") is not None]
+    ok, reason = network.can_apply()
+    reg_url = os.environ.get("REGISTRY_URL")
+    return {
+        "mode": cfg["mode"], "config": network.public(cfg), "interfaces": net_interfaces(), "ap_active": network.ap_active(),
+        "internet": await network.internet(), "master_ips": local_ips(), "http_port": HTTP_PORT,
+        "registry": {"self": not reg_url, "url": reg_url or None, "connected_masters": len(registry.master_ws)},
+        "displays": {"online": len(online), "total": len(screens), "avg_latency_ms": round(sum(lats) / len(lats), 1) if lats else None,
+                     "max_latency_ms": max(lats) if lats else None},
+        "urls": site_urls(request), "can_apply": ok, "reason": reason, "last_apply": network.last_apply,
+        "clock": {"source": "master_monotonic", "server_ts": now_ms(), "system_time": iso_now()},
+    }
+
+
+@api.put("/network/config", tags=["network"], summary="Netwerkmodus en instellingen opslaan (nog niet toepassen)")
+async def network_config(body: NetworkIn, _=Depends(require_admin)):
+    try:
+        cfg = network.save(body)
+    except NetError as exc:
+        raise net_error(exc)
+    logger.info("network config saved (mode %s)", cfg["mode"])
+    return network.public(cfg)
+
+
+@api.post("/network/wireguard", tags=["network"], summary="WireGuard-configuratie (.conf) uploaden")
+async def network_wireguard(file: UploadFile = File(...), _=Depends(require_admin)):
+    data = await file.read()
+    if len(data) > 64 * 1024:
+        raise HTTPException(400, "file_too_large")
+    try:
+        network.save_wireguard(data)
+    except (NetError, UnicodeDecodeError) as exc:
+        raise HTTPException(400, str(exc) if isinstance(exc, NetError) else "invalid_wireguard_config")
+    logger.info("wireguard config uploaded")
+    return {"ok": True}
+
+
+class NetApplyIn(BaseModel):
+    action: str = Field("apply", pattern="^(apply|ap-on|ap-off)$")
+    confirm: bool = False
+
+
+@api.post("/network/apply", tags=["network"], summary="Netwerkinstellingen toepassen (verbindingen kunnen kort wegvallen)")
+async def network_apply(body: NetApplyIn, _=Depends(require_admin)):
+    if not body.confirm:
+        raise HTTPException(400, "confirmation_required")
+    try:
+        res = await asyncio.to_thread(network.apply, body.action)
+    except NetError as exc:
+        logger.warning("network %s failed: %s", body.action, exc)
+        raise HTTPException(409 if str(exc) in ("not_configured", "no_networkmanager") else 400, str(exc))
+    logger.warning("network %s applied", body.action)
+    return res
+
+
 # ---------------- WebSockets ----------------
 @app.websocket("/api/ws/display")
 async def ws_display(ws: WebSocket, display_id: str = Query(...)):
@@ -1083,7 +1173,7 @@ async def registry_uplink(url: str, key: str):
 
 
 app.include_router(api)
-app.include_router(build_router(registry, require_admin))
+app.include_router(build_router(registry, require_admin, require_auth))
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -1115,11 +1205,14 @@ async def startup():
     sd_notify("READY=1")
     await registry.ensure_local_master()
     await registry.refresh_counts()
+    await registry.refresh_group_state()
+    network.ensure_default()
     await direct.load()
     if os.environ.get("REGISTRY_URL") and os.environ.get("REGISTRY_JOIN_KEY"):
         app.state.uplink = asyncio.create_task(registry_uplink(os.environ["REGISTRY_URL"], os.environ["REGISTRY_JOIN_KEY"]))
     if os.environ.get("STREAMDECK_ENABLED", "1") == "1":
-        sd = StreamDeckService(asyncio.get_running_loop(), timer.snapshot, lambda: layouts_cache, display_counts, execute_command)
+        sd = StreamDeckService(asyncio.get_running_loop(), lambda: {**timer.snapshot(), "group_blackout": dict(registry.group_blackout)},
+                               lambda: layouts_cache, display_counts, execute_command)
         sd.start()
     if os.environ.get("DISCOVERY_ENABLED", "1") == "1":
         discovery = Discovery(own_beacon, HTTP_PORT)

@@ -1,0 +1,12 @@
+[Unit]
+Description=Talmtijd network: own WiFi access point when no network is found at boot
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/talmtijd/bin/talmtijd-net fallback /var/lib/talmtijd/network.json /var/lib/talmtijd/wg0.conf
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

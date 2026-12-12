@@ -63,7 +63,8 @@ mkdir -p /etc/systemd/system.conf.d
 printf '[Manager]\nRuntimeWatchdogSec=15\nRebootWatchdogSec=2min\n' > /etc/systemd/system.conf.d/talmtijd-watchdog.conf
 
 if [[ "$ROLE" == "master" ]]; then
-  apt-get install -y --no-install-recommends python3 python3-venv python3-pip libhidapi-libusb0 libudev1 docker.io nodejs npm
+  apt-get install -y --no-install-recommends python3 python3-venv python3-pip libhidapi-libusb0 libudev1 docker.io nodejs npm \
+    network-manager nftables avahi-daemon avahi-utils
   # MongoDB: Pi 4 (ARMv8.0) needs mongo 4.4.x; Pi 5 can run newer versions.
   MODEL=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo "")
   MONGO_IMG="mongo:4.4.18"; [[ "$MODEL" == *"Pi 5"* ]] && MONGO_IMG="mongo:7"
@@ -87,6 +88,7 @@ STREAMDECK_ENABLED=1
 REGISTRY_URL=$REGISTRY_URL
 REGISTRY_JOIN_KEY=$JOIN_KEY
 PUBLIC_URL=$PUBLIC_URL
+PUBLIC_HTTP_PORT=80
 EOF
 
   # Frontend build (empty backend URL => same origin as the Master)
@@ -97,13 +99,26 @@ EOF
     (cd "$SRC_DIR/frontend" && yarn install --frozen-lockfile && REACT_APP_BACKEND_URL= yarn build)
     rsync -a --delete "$SRC_DIR/frontend/build/" "$APP_DIR/frontend/"
   fi
+  # Offline: no CDN scripts, web fonts or analytics in the served page (fails if an external asset remains)
+  python3 "$SRC_DIR/deploy/offline_assets.py" "$APP_DIR/frontend"
+
+  # Network modes (existing network / own access point / WireGuard), port 80 and talmtijd.local
+  install -D -m 755 "$SRC_DIR/deploy/pi/talmtijd-net" "$APP_DIR/bin/talmtijd-net"
+  install -m 644 "$SRC_DIR/deploy/pi/talmtijd-port80.nft" "$APP_DIR/bin/talmtijd-port80.nft"
+  for u in talmtijd-netfallback talmtijd-port80; do install -m 644 "$SRC_DIR/deploy/pi/$u.service" /etc/systemd/system/; done
+  systemctl enable talmtijd-netfallback.service talmtijd-port80.service
+  systemctl start talmtijd-port80.service || echo "WARN: port 80 redirect not active (use :8001)"
+  if [[ -z "$REGISTRY_URL" ]]; then  # only the registry Master answers to talmtijd.local
+    install -m 644 "$SRC_DIR/deploy/pi/talmtijd-mdns.service" /etc/systemd/system/
+    systemctl enable avahi-daemon.service talmtijd-mdns.service
+  fi
 
   # USB permissions for Elgato Stream Deck (vendor 0fd9)
   install -m 644 "$SRC_DIR/deploy/pi/99-streamdeck.rules" /etc/udev/rules.d/99-streamdeck.rules
   udevadm control --reload-rules && udevadm trigger
 
   # Service user may restart Talmtijd itself (updates) - nothing else
-  echo "$RUN_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart talmtijd.service" > /etc/sudoers.d/talmtijd
+  printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart talmtijd.service\n%s ALL=(root) NOPASSWD: %s/bin/talmtijd-net *\n' "$RUN_USER" "$RUN_USER" "$APP_DIR" > /etc/sudoers.d/talmtijd
   chmod 440 /etc/sudoers.d/talmtijd
   chown -R "$RUN_USER" "$APP_DIR/backend" "$APP_DIR/frontend" "$DATA_DIR"
   install -m 644 "$SRC_DIR/deploy/pi/talmtijd.service" /etc/systemd/system/talmtijd.service

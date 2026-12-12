@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Talmtijd network helper (runs as root via sudo). Uses NetworkManager (nmcli), standard on Raspberry Pi OS Bookworm.
+# Usage: talmtijd-net apply|fallback|ap-on|ap-off <network.json> [wg0.conf]
+set -euo pipefail
+ACTION="${1:-}"; CFG="${2:-/var/lib/talmtijd/network.json}"; WG="${3:-/var/lib/talmtijd/wg0.conf}"
+[[ -f "$CFG" ]] || { echo "config not found: $CFG"; exit 2; }
+
+get() { python3 - "$CFG" "$1" <<'PY'
+import json, sys
+v = json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."):
+    v = v.get(k, "") if isinstance(v, dict) else ""
+print("true" if v is True else "false" if v is False else v)
+PY
+}
+
+prefix() { python3 -c "import ipaddress,sys;print(ipaddress.IPv4Network('0.0.0.0/'+sys.argv[1]).prefixlen)" "$1"; }
+
+ap_on() {
+  local IF SSID PSK IP PFX CH START END
+  IF=$(get ap.interface); SSID=$(get ap.ssid); PSK=$(get ap.password); IP=$(get ap.ip)
+  PFX=$(prefix "$(get ap.netmask)"); CH=$(get ap.channel); START=$(get ap.dhcp_start); END=$(get ap.dhcp_end)
+  nmcli -t -f NAME con show | grep -qx talmtijd-ap || nmcli con add type wifi ifname "$IF" con-name talmtijd-ap ssid "$SSID" >/dev/null
+  # ipv4.method shared = NetworkManager runs DHCP (dnsmasq) on this interface only
+  nmcli con modify talmtijd-ap 802-11-wireless.ssid "$SSID" 802-11-wireless.mode ap 802-11-wireless.band bg \
+    802-11-wireless.channel "$CH" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PSK" wifi-sec.proto rsn wifi-sec.pairwise ccmp \
+    ipv4.method shared ipv4.addresses "$IP/$PFX" ipv4.shared-dhcp-range "$START,$END" ipv6.method disabled connection.autoconnect yes
+  nmcli con up talmtijd-ap
+  echo "access point $SSID on $IF ($IP/$PFX, DHCP $START-$END, channel $CH) active"
+}
+
+ap_off() {
+  if nmcli -t -f NAME con show | grep -qx talmtijd-ap; then
+    nmcli con down talmtijd-ap >/dev/null 2>&1 || true
+    nmcli con modify talmtijd-ap connection.autoconnect no
+  fi
+  echo "access point off"
+}
+
+existing() {
+  local SSID PSK METHOD
+  SSID=$(get existing.wifi_ssid); PSK=$(get existing.wifi_password); METHOD=$(get existing.eth_method)
+  if [[ -n "$SSID" ]]; then
+    nmcli -t -f NAME con show | grep -qx talmtijd-wifi || nmcli con add type wifi ifname wlan0 con-name talmtijd-wifi ssid "$SSID" >/dev/null
+    nmcli con modify talmtijd-wifi 802-11-wireless.ssid "$SSID" connection.autoconnect yes
+    if [[ -n "$PSK" ]]; then nmcli con modify talmtijd-wifi wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PSK"; fi
+    nmcli con up talmtijd-wifi || echo "WARN: wifi $SSID not reachable now (will retry automatically)"
+  fi
+  ETH=$(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1; exit}')
+  if [[ -n "$ETH" ]]; then
+    if [[ "$METHOD" == "manual" ]]; then
+      nmcli con modify "$ETH" ipv4.method manual ipv4.addresses "$(get existing.eth_ip)/$(prefix "$(get existing.eth_netmask)")" \
+        ipv4.gateway "$(get existing.eth_gateway)" ipv4.dns "$(get existing.eth_dns)"
+    else
+      nmcli con modify "$ETH" ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns ""
+    fi
+    nmcli con up "$ETH" >/dev/null 2>&1 || echo "WARN: no ethernet cable"
+  fi
+}
+
+wireguard() {
+  if [[ "$(get remote.wg_enabled)" == "true" && -f "$WG" ]]; then
+    nmcli con delete talmtijd-wg >/dev/null 2>&1 || true
+    install -m 600 "$WG" /run/talmtijd-wg.conf  # connection name = file name -> talmtijd-wg
+    nmcli con import type wireguard file /run/talmtijd-wg.conf >/dev/null
+    rm -f /run/talmtijd-wg.conf
+    nmcli con modify talmtijd-wg connection.autoconnect yes
+    nmcli con up talmtijd-wg && echo "wireguard up"
+  else
+    nmcli con down talmtijd-wg >/dev/null 2>&1 || true
+    echo "wireguard off"
+  fi
+}
+
+has_network() {  # any global IPv4 address that is not our own access point
+  ip -4 -o addr show scope global | grep -v " $(get ap.interface) " | grep -qv "169.254."
+}
+
+case "$ACTION" in
+  apply)
+    MODE=$(get mode)
+    case "$MODE" in
+      ap) ap_on ;;
+      existing) ap_off; existing; nmcli con down talmtijd-wg >/dev/null 2>&1 || true ;;
+      remote) ap_off; existing; wireguard ;;
+      *) echo "unknown mode $MODE"; exit 2 ;;
+    esac
+    systemctl restart talmtijd-mdns.service 2>/dev/null || true ;;
+  fallback)
+    [[ "$(get mode)" == "ap" ]] && { ap_on; exit 0; }
+    [[ "$(get fallback_ap)" == "true" ]] || exit 0
+    WAIT=$(get fallback_after_s); WAIT=${WAIT:-60}
+    for _ in $(seq 1 "$WAIT"); do has_network && { echo "network found, no fallback"; exit 0; }; sleep 1; done
+    echo "no network after ${WAIT}s -> starting own access point"; ap_on
+    systemctl restart talmtijd-mdns.service 2>/dev/null || true ;;
+  ap-on) ap_on ;;
+  ap-off) ap_off ;;
+  *) echo "usage: $0 apply|fallback|ap-on|ap-off <network.json> [wg0.conf]"; exit 2 ;;
+esac

@@ -6,6 +6,7 @@ set -euo pipefail
 
 echo "1/4 Frontend build"
 (cd frontend && yarn install --frozen-lockfile && REACT_APP_BACKEND_URL= yarn build)
+python3 deploy/offline_assets.py frontend/build
 
 echo "2/4 Python dependencies"
 python3 -m pip install --upgrade pip

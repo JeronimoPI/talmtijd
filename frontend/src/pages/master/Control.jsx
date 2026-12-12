@@ -6,6 +6,7 @@ import { useI18n } from "../../lib/i18n";
 import { BACKEND, assetUrl } from "../../lib/api";
 import { parseTime, remainingAt, secLabel } from "../../lib/time";
 import { useMaster } from "./MasterContext";
+import { GroupQuickBlackout } from "./GroupQuickBlackout";
 
 const STATUS_STYLE = {
   running: "bg-green-600 text-white", paused: "bg-[#FFD000] text-[#0B1528]",
@@ -127,6 +128,8 @@ const SideStatus = () => {
           ))}
         </ul>
       </div>
+      <div className="tt-rule" />
+      <GroupQuickBlackout />
       <div className="tt-rule" />
       <div>
         <div className="tt-eyebrow mb-2">Stream Deck</div>

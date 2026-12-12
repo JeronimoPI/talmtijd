@@ -1,0 +1,13 @@
+[Unit]
+Description=Talmtijd on port 80 (http://<ip>/screen) - redirects 80 -> 8001 locally
+After=network-pre.target
+Before=talmtijd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/talmtijd/bin/talmtijd-port80.nft
+ExecStop=/usr/sbin/nft delete table ip talmtijd
+
+[Install]
+WantedBy=multi-user.target

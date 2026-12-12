@@ -90,6 +90,7 @@ class Registry:
         self.master_state = {}  # remote master id -> rebased snapshot
         self.master_live = {}  # remote master id -> {rtt_ms, last}
         self.hits = defaultdict(deque)
+        self.group_blackout = {}  # group id -> all members blacked out (Stream Deck key colour)
 
     @property
     def db(self):
@@ -201,6 +202,8 @@ class Registry:
         await self.db.screens.update_one({"id": sid}, {"$set": upd})
         await self.push(sid)
         await self.refresh_counts()
+        if "blackout" in upd or "group" in upd:
+            await self.refresh_group_state()
         if bump:
             for mid in {doc.get("master_id"), upd.get("master_id", doc.get("master_id"))} - {None}:
                 await self.sync_allow(mid)
@@ -257,6 +260,36 @@ class Registry:
         else:
             raise HTTPException(400, "invalid action")
         logger.info("screen %s action %s", sid, action)
+
+    async def refresh_group_state(self):
+        mem = defaultdict(list)
+        for d in await self.db.screens.find({"group": {"$nin": [None, ""]}}, {"_id": 0, "group": 1, "blackout": 1}).to_list(2000):
+            mem[d["group"]].append(bool(d.get("blackout")))
+        self.group_blackout = {g["id"]: bool(mem[g["id"]]) and all(mem[g["id"]])
+                               for g in await self.db.screen_groups.find({}, {"_id": 0, "id": 1}).to_list(200)}
+
+    async def group_action(self, gid, action, master_id=None):
+        if not await self.db.screen_groups.find_one({"id": gid}):
+            raise HTTPException(404, "Group not found")
+        if action not in GROUP_ACTIONS:
+            raise HTTPException(400, "invalid action")
+        done, errors = 0, {}
+        for d in await self.db.screens.find({"group": gid}, {"_id": 0, "id": 1, "status": 1}).to_list(2000):
+            try:
+                if action == "assign":
+                    await self.assign_master(d["id"], master_id)
+                elif action in ("identify", "identify_off") and d["id"] not in self.conns:
+                    continue
+                elif action == "approve" and d["status"] in ("approved", "blocked"):
+                    continue
+                else:
+                    await self.action(d["id"], action)
+                done += 1
+            except HTTPException as exc:
+                errors[d["id"]] = exc.detail
+        await self.refresh_group_state()
+        logger.info("group %s action %s: %d done, %d errors", gid, action, done, len(errors))
+        return {"done": done, "errors": errors}
 
     async def remove(self, sid):
         doc = await self.db.screens.find_one({"id": sid}, {"_id": 0, "master_id": 1}) or {}
@@ -419,7 +452,11 @@ class Registry:
                 logger.warning("remote master %s disconnected", mid)
 
 
-def build_router(reg: Registry, require_admin):
+OPERATOR_GROUP_ACTIONS = ("blackout", "show")
+GROUP_ACTIONS = ("assign", "unassign", "blackout", "show", "identify", "identify_off", "approve")
+
+
+def build_router(reg: Registry, require_admin, require_auth):
     r = APIRouter(prefix="/api")
 
     @r.post("/screens/announce", tags=["registry"], summary="Scherm meldt zich aan (wacht op goedkeuring)")
@@ -508,7 +545,7 @@ def build_router(reg: Registry, require_admin):
         return {"ok": True}
 
     @r.get("/registry/groups", tags=["registry"], summary="Schermgroepen met leden")
-    async def groups(_=Depends(require_admin)):
+    async def groups(who=Depends(require_auth)):
         docs = await reg.db.screen_groups.find({}, {"_id": 0}).sort("created_at", 1).to_list(200)
         screens = await reg.db.screens.find({"group": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "group": 1, "blackout": 1, "master_id": 1}).to_list(2000)
         for g in docs:
@@ -518,6 +555,9 @@ def build_router(reg: Registry, require_admin):
             g["blackout"] = bool(mem) and all(d.get("blackout") for d in mem)
             masters = {d.get("master_id") for d in mem}
             g["master_id"] = masters.pop() if len(masters) == 1 else (None if not mem else "mixed")
+            reg.group_blackout[g["id"]] = g["blackout"]
+        if who not in ("session_admin", "api"):  # operator: only what blackout/show needs
+            return [{k: g[k] for k in ("id", "name", "count", "online", "blackout")} for g in docs]
         return docs
 
     @r.post("/registry/groups", tags=["registry"])
@@ -548,32 +588,16 @@ def build_router(reg: Registry, require_admin):
             raise HTTPException(404, "Group not found")
         await reg.db.screens.update_many({"group": gid}, {"$set": {"group": ""}})
         await reg.db.screen_groups.delete_one({"id": gid})
+        await reg.refresh_group_state()
         return {"ok": True}
 
-    @r.post("/registry/groups/{gid}/action", tags=["registry"], summary="Actie op alle schermen van een groep")
-    async def group_action(gid: str, body: GroupAction, _=Depends(require_admin)):
-        if not await reg.db.screen_groups.find_one({"id": gid}):
-            raise HTTPException(404, "Group not found")
-        if body.action not in ("assign", "unassign", "blackout", "show", "identify", "identify_off", "approve"):
-            raise HTTPException(400, "invalid action")
+    @r.post("/registry/groups/{gid}/action", tags=["registry"], summary="Actie op alle schermen van een groep (bediener: alleen blackout/show)")
+    async def group_action(gid: str, body: GroupAction, who=Depends(require_auth)):
+        if who not in ("session_admin", "api") and body.action not in OPERATOR_GROUP_ACTIONS:
+            raise HTTPException(403, "Administrator permission required")
         if body.action == "assign" and not body.master_id:
             raise HTTPException(400, "master_id required")
-        done, errors = 0, {}
-        for d in await reg.db.screens.find({"group": gid}, {"_id": 0, "id": 1, "status": 1}).to_list(2000):
-            try:
-                if body.action == "assign":
-                    await reg.assign_master(d["id"], body.master_id)
-                elif body.action in ("identify", "identify_off") and d["id"] not in reg.conns:
-                    continue
-                elif body.action == "approve" and d["status"] in ("approved", "blocked"):
-                    continue
-                else:
-                    await reg.action(d["id"], body.action)
-                done += 1
-            except HTTPException as exc:
-                errors[d["id"]] = exc.detail
-        logger.info("group %s action %s: %d done, %d errors", gid, body.action, done, len(errors))
-        return {"done": done, "errors": errors}
+        return await reg.group_action(gid, body.action, body.master_id)
 
     @r.websocket("/ws/screen")
     async def ws_screen(ws: WebSocket, id: str = Query(...), token: str = Query("")):

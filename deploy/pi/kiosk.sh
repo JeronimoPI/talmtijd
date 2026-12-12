@@ -12,6 +12,6 @@ sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"
 while true; do
   __CHROMIUM__ --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
     --disable-features=Translate,TouchpadOverscrollHistoryNavigation --overscroll-history-navigation=0 \
-    --check-for-update-interval=31536000 --user-data-dir="$PROFILE_DIR" --autoplay-policy=no-user-gesture-required "$URL"
+    --check-for-update-interval=31536000 --no-first-run --disable-component-update --disable-background-networking --user-data-dir="$PROFILE_DIR" --autoplay-policy=no-user-gesture-required "$URL"
   sleep 2
 done

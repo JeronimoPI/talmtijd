@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Settings as Cog, PackageOpen, Stethoscope, Wifi, WifiOff } from "lucide-react";
+import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Network as NetIcon, Settings as Cog, PackageOpen, Stethoscope, Wifi, WifiOff } from "lucide-react";
 import { LangToggle, Logo, SpeedLines } from "../../components/Brand";
 import { useI18n } from "../../lib/i18n";
 import { TOKEN_KEY, api } from "../../lib/api";
@@ -11,6 +11,7 @@ const TABS = [
   ["/master/profiles", "tabProfiles", Palette, "nav-profiles-tab"],
   ["/master/streamdeck", "tabDeck", Gamepad2, "nav-streamdeck-tab"],
   ["/master/settings", "tabSettings", Cog, "nav-settings-tab"],
+  ["/master/network", "tabNetwork", NetIcon, "nav-network-tab"],
   ["/master/diagnostics", "tabDiag", Stethoscope, "nav-diagnostics-tab"],
   ["/master/updates", "tabUpdates", PackageOpen, "nav-updates-tab"],
 ];

@@ -23,8 +23,17 @@ jobs:
           name: Talmtijd-Windows
           path: deploy/desktop/Output/Talmtijd-Setup.exe
 
+  # macos-14 images were retired; standard (free) macOS 15 runners: Apple Silicon and Intel
   macos:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,8 +41,20 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: npm install -g yarn
+      - name: Runner architecture
+        run: |
+          echo "runner: $(uname -m)  python: $(python3 -c 'import platform;print(platform.machine())')"
+          test "$(uname -m)" = "${{ matrix.arch }}"
       - run: bash deploy/desktop/build_macos.sh
+      - name: Verify app architecture
+        run: |
+          BIN=dist/Talmtijd.app/Contents/MacOS/Talmtijd
+          file "$BIN"
+          lipo -archs "$BIN" | tr ' ' '\n' | grep -qx "${{ matrix.arch }}"
+          lipo -archs deploy/desktop/lib/libhidapi.dylib | tr ' ' '\n' | grep -qx "${{ matrix.arch }}"
+          hdiutil imageinfo dist/Talmtijd.dmg >/dev/null
+          mv dist/Talmtijd.dmg "dist/Talmtijd-macOS-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: Talmtijd-macOS
-          path: dist/Talmtijd.dmg
+          name: Talmtijd-macOS-${{ matrix.arch }}
+          path: dist/Talmtijd-macOS-${{ matrix.arch }}.dmg

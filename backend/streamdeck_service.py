@@ -41,6 +41,10 @@ def key_visual(key, state, displays):
         bg, fg = YELLOW, NAVY
     elif action in ("blackout", "blackout_toggle") and state["blackout"]:
         bg = RED
+    elif action in ("group_blackout", "group_blackout_toggle", "group_show"):
+        if (state.get("group_blackout") or {}).get(str(key.get("value") or "")):
+            bg = RED if action != "group_show" else bg
+        icon = icon or "blackout"
     elif action == "timer_display":
         label = fmt_secs(state["remaining_ms"])
         if status == "finished" or state["remaining_ms"] <= 0:

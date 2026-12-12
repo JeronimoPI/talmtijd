@@ -1,0 +1,12 @@
+table ip talmtijd
+delete table ip talmtijd
+table ip talmtijd {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    tcp dport 80 redirect to :8001
+  }
+  chain output {
+    type nat hook output priority -100; policy accept;
+    ip daddr 127.0.0.0/8 tcp dport 80 redirect to :8001
+  }
+}

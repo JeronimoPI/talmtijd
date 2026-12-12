@@ -8,6 +8,8 @@ $env:REACT_APP_BACKEND_URL = ""
 yarn install --frozen-lockfile
 yarn build
 Pop-Location
+python deploy/offline_assets.py frontend/build
+if ($LASTEXITCODE -ne 0) { throw "External runtime assets found in the frontend build" }
 
 Write-Host "2/4 Python dependencies"
 python -m pip install --upgrade pip
