@@ -58,3 +58,6 @@ body {
         display: contents !important;
     }
 }
+
+@keyframes tt-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tt-fade-in { animation: tt-fade-in 0.5s ease-out both; }

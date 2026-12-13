@@ -4,6 +4,8 @@ import { useNow } from "../../hooks/useSyncSocket";
 import { remainingAt } from "../../lib/time";
 import { BACKEND, assetUrl } from "../../lib/api";
 import { useMaster } from "./MasterContext";
+import { LiveCorner } from "./LiveCorner";
+import { enterFullscreen } from "../../lib/screens";
 
 export const isLocalScreen = () => ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
 
@@ -24,12 +26,12 @@ const useCornerTaps = (enabled, onExit) => {
 export const LiveView = ({ onExit }) => {
   const { state, settings, profiles, sock } = useMaster();
   const now = useNow(100);
+  const screenWant = settings?.live_screen || "";
   const exitKey = (settings?.live_exit_key || "").toLowerCase();
   const tap = useCornerTaps(settings?.live_touch_exit !== false, onExit);
 
   useEffect(() => {
-    const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});  // needs a user gesture; else fills the window
+    enterFullscreen(screenWant);
     const key = (e) => { if (e.key === "Escape" || (exitKey && e.key.toLowerCase() === exitKey)) onExit(); };
     const fs = () => { if (!document.fullscreenElement && fs.was) onExit(); fs.was = !!document.fullscreenElement; };
     window.addEventListener("keydown", key);
@@ -41,7 +43,7 @@ export const LiveView = ({ onExit }) => {
       document.body.style.overflow = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     };
-  }, [exitKey, onExit]);
+  }, [exitKey, onExit, screenWant]);
 
   const pid = settings?.local_profile_id || "local";
   const profile = profiles.find((p) => p.id === pid) || profiles.find((p) => p.id === "local") || profiles[0];
@@ -53,6 +55,8 @@ export const LiveView = ({ onExit }) => {
         <CountdownView profile={profile} ms={ms} status={state.status} durationMs={state.duration_ms} blackout={state.blackout}
           eventName={settings?.event_name} logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="live-countdown-clock" />
       )}
+      {profile && <LiveCorner corner={settings?.live_corner} eventName={settings?.event_name}
+        logo={assetUrl(BACKEND, profile.club_logo_url) || assetUrl(BACKEND, profile.logo_url) || "/logo.png"} />}
     </div>
   );
 };

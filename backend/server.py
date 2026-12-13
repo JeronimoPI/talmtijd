@@ -176,6 +176,8 @@ class SettingsIn(BaseModel):
     live_autostart: Optional[bool] = None
     live_exit_key: Optional[str] = Field(None, max_length=20)
     live_hide_cursor: Optional[bool] = None
+    live_screen: Optional[str] = Field(None, max_length=160)
+    live_corner: Optional[Literal["off", "top-left", "top-right", "bottom-left", "bottom-right"]] = None
 
 
 class PinChangeIn(BaseModel):
