@@ -1,0 +1,17 @@
+{
+  "summary": "Retest of iteration_11 fixes. All 4 items PASS. Backend: POST /api/local-display/live returns 401 without token, 422 for invalid/missing mode, {ok:true, mode} for on/off/toggle with admin token; /api/state (status, duration_ms, remaining_ms, blackout, seq) unchanged; /api/diagnostics commands[0] shows live_enter/live_exit/live_toggle with source 'remote:<who>'. Frontend (preview, non-localhost): header live-button sends POST (200) and shows toast 'LIVE-opdracht verstuurd naar het Master-scherm'; live-view does NOT open in preview (correct). Stream Deck > Companion Satellite: satellite-port-input width 112px (7rem), satellite-running is a bordered pill badge (grey 'Uit' when off; green classes for running in code). Regression: Settings LIVE test button opens live-view, ESC exits back to master-console.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter12_local_live_endpoint.py", "/app/test_reports/pytest/pytest_iter12.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Satellite 'running' green state verified only by code review (satellite was off; not toggled to avoid changing settings).",
+    "Registry contains many stale offline 'TEST_rl' displays from earlier test runs (not created in this iteration) - consider cleaning via their creating tests."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter12_local_live_endpoint.py"],
+  "success_rate": {"backend": "100% (5/5)", "frontend": "100% (4/4 checks)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Login: POST /api/auth/login {pin:'1234'}. Timer state endpoint is /api/state; command endpoint /api/timer/command. Satellite panel appears only after clicking deck-method-satellite on Stream Deck tab. pytest.ini uses xdist; don't pass -p no:xdist."
+}

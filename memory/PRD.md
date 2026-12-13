@@ -53,3 +53,9 @@
 - P1: run desktop-installers workflow on GitHub + test Setup.exe/.dmg on real laptops; VPN guide; operator access to group blackout (currently admin only).
 - P2 (Phase 3): sound + GPIO, 12h soak, 20-display test, measured sync report on real hardware.
 - Hardware-dependent parts (Stream Deck, kiosk, Pi scripts) not validated on hardware yet.
+
+## 2026-12-13 – Raspberry Pi .deb + startup screen + local LIVE mode
+- Feature 2 (all platforms): startup MASTER/SLAVE screen with "remember choice" (reset in Instellingen → Lokaal scherm); launcher always opens "/" (Slave → /screen). Orange LIVE button in Master header: the current window becomes a fullscreen countdown (LiveView.jsx reusing CountdownView) with built-in, undeletable profile "Lokaal Master-scherm" (id `local`) or a chosen profile; not registered/counted. Exit: ESC, custom key, Stream Deck live_exit/live_toggle, hidden 3-tap top-left (can be disabled), remote admin `POST /api/local-display/live`. Socket msg `local_live` only acts on localhost windows. Settings: live_touch_exit, live_autostart, live_exit_key, live_hide_cursor, local_profile_id.
+- Stream Deck page: connection panel (USB / Hub / Elgato plugin / Companion Satellite), FIND STREAM DECKS, honest diagnosis, plugin download, Satellite toggle; key actions LIVE aan/uit/wissel.
+- Feature 1: `deploy/pi/build_deb.sh` → talmtijd_<ver>_arm64.deb (bundled aarch64 cp311 wheels, offline venv in postinst, systemd units, udev, desktop launcher + autostart, /etc/default/talmtijd). CI job `raspberry-pi` + Windows selftest + tag release job.
+- Tests: iteration_11/12 pass. NOT verified: real Pi 4/5 install, real Stream Deck hardware, GitHub Actions run (connector write failed earlier), OS-level fullscreen when LIVE is triggered by Stream Deck (no user gesture → fills window; kiosk mode is already fullscreen), monitor selection (uses the monitor the window is on).
