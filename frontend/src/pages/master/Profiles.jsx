@@ -66,11 +66,12 @@ const DragBar = ({ profile, sel, setSel, set, t }) => {
   );
 };
 
-const nudge = (e, profile, sel, set) => {
+const nudge = (e, profile, sel, set, rotated) => {
   if (!sel || profile.layout_mode !== "custom") return;
   const L = layoutOf(profile);
   const d = e.shiftKey ? 5 : 0.5;
-  const mv = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
+  // rotated portrait preview: visual right = local up, visual down = local right
+  const mv = (rotated ? { ArrowLeft: [0, d], ArrowRight: [0, -d], ArrowUp: [-d, 0], ArrowDown: [d, 0] } : { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] })[e.key];
   if (!mv) return;
   e.preventDefault();
   const el = L[sel];
@@ -105,7 +106,7 @@ const Preview = ({ profile, eventName, set }) => {
       </div>
       <div className="bg-[#0B1528]/5 rounded-xl p-3 flex items-center justify-center min-h-[200px]">
         <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420, ...(profile.transparent_bg ? (videoBg ? VIDEO_BG : CHECKER) : {}) }}
-          className="shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#FF5E1A]" data-testid="profile-preview-frame" tabIndex={0} onKeyDown={(e) => nudge(e, profile, sel, set)}>
+          className="shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#FF5E1A]" data-testid="profile-preview-frame" tabIndex={0} onKeyDown={(e) => nudge(e, profile, sel, set, profile.orientation === "portrait" && w > h)}>
           <CountdownView profile={profile} ms={ms} status={run ? "running" : "paused"} durationMs={60000} eventName={eventName} edit={edit}
             logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="profile-preview-clock" />
         </div>

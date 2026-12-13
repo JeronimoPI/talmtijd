@@ -47,6 +47,7 @@ export const boxStyle = (p, text = false) => (!p.box_enabled || (text && !p.box_
 const makeDrag = (box, rotate, edit, L, setGuide) => (e, k) => {
   e.preventDefault();
   e.stopPropagation();
+  e.currentTarget.closest("[tabindex]")?.focus({ preventScroll: true });  // arrow keys nudge right after selecting
   edit.onSelect(k);
   const sx = e.clientX, sy = e.clientY, ox = L[k].x, oy = L[k].y;
   const move = (ev) => {
@@ -146,7 +147,7 @@ export const CountdownView = ({ profile: p, ms, status, blackout, eventName, log
             <div style={{ height: headerH, display: "flex", alignItems: "center", gap: headerH * 0.3, color: p.text_color }}>
               {p.show_logo && <LogoBox src={logoSrc} h={headerH * 0.8} />}
               <div style={{ flex: 1, minWidth: 0, fontFamily: FONT_STACKS["IBM Plex Sans"], textTransform: "uppercase", letterSpacing: "0.18em", lineHeight: 1.1 }}>
-                {p.show_title && p.title_text && <div style={{ fontSize: headerH * 0.36, fontWeight: 700 }} data-testid="display-title">{p.title_text}</div>}
+                {p.show_title && p.title_text && <div style={{ fontSize: headerH * 0.36, fontWeight: 700, ...(p.box_enabled && p.box_text_too ? { ...boxStyle(p, true), display: "inline-block" } : {}) }} data-testid="display-title">{p.title_text}</div>}
                 {p.show_event && eventName && <div style={{ fontSize: headerH * 0.28, fontWeight: 600, ...(p.box_enabled && p.box_text_too ? { ...boxStyle(p, true), display: "inline-block" } : { opacity: 0.75 }) }} data-testid="display-event-name">{eventName}</div>}
               </div>
               {p.show_logo && clubLogoSrc && <LogoBox src={clubLogoSrc} h={headerH * 0.8} />}

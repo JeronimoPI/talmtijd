@@ -101,7 +101,7 @@ const D = {
     directFallback: "Directe verbinding met Master (register offline)",
     transparentBg: "Transparante achtergrond (livestream / OBS)", textShadow: "Schaduw achter tekst (leesbaar op video)", streamHowTo: "Gebruiken in OBS / vMix",
     streamHint: "Voeg een Browserbron toe met dit adres (breedte/hoogte = resolutie van de stream). Keur 'Livestream' goed bij Schermen, wijs een Master toe en kies dit profiel. De achtergrond is doorzichtig; Zwart scherm maakt de overlay onzichtbaar.",
-    enableDrag: "Elementen verslepen in het voorbeeld", dragHint: "Sleep een element in het voorbeeld. Pijltjes = verschuiven (Shift = groter), − / + = grootte.", bgChecker: "Ruitjes-achtergrond", bgVideo: "Video-achtergrond",
+    enableDrag: "Elementen verslepen in het voorbeeld", dragHint: "Sleep een element in het voorbeeld. Pijltjes = verschuiven (Shift = grotere stappen), − / + = grootte.", bgChecker: "Ruitjes-achtergrond", bgVideo: "Video-achtergrond",
     streamStyles: "Livestream-stijlen", streamStylesHint: "Kant-en-klare overlays met een gekleurd vlak achter de tijd, leesbaar op drukke videobeelden. Een stijl past kleuren en het vlak aan; positie en grootte blijven.",
     st_glass: "Donker glas", st_orange: "Oranje vlak", st_white: "Witte kaart", st_scoreboard: "Scorebord", st_minimal: "Minimaal (schaduw)",
     boxEnabled: "Gekleurd vlak achter de tijd", boxColor: "Kleur vlak", boxOpacity: "Dekking", boxRadius: "Afronding", boxTextToo: "Ook achter titel en onderdeel",

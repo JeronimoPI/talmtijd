@@ -22,7 +22,7 @@ const ThemeCard = ({ th, p, onPick, t }) => {
   const on = matches(p, th.v);
   return (
     <button type="button" data-testid={`stream-theme-${th.id}`} onClick={() => onPick(th.v)}
-      className={`relative rounded-xl border-2 p-3 text-left transition-colors ${on ? "border-[#FF5E1A]" : "border-[#E2E8F0] hover:border-[#0B1528]/30"}`}>
+      className={`relative flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${on ? "border-[#FF5E1A]" : "border-[#E2E8F0] hover:border-[#0B1528]/30"}`}>
       <div className="h-16 rounded-lg flex items-center justify-center bg-[#5B6B7F]" style={SAMPLE}>
         <span style={{ fontFamily: FONT_STACKS[s.font_family] || FONT_STACKS.Chivo, fontWeight: s.font_weight, fontSize: 26, lineHeight: 1, color: s.text_color, textShadow: s.text_shadow ? "0 1px 3px rgba(0,0,0,.9)" : undefined, ...boxStyle(s) }}>0:42</span>
       </div>
