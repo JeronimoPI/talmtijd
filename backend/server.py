@@ -11,7 +11,7 @@ import uuid
 from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -399,6 +399,7 @@ async def execute_command(cmd: str, seconds, source: str = "api") -> dict:
     if cmd in ("live_enter", "live_exit", "live_toggle"):  # local Master screen only (admin window on this computer)
         await hub.broadcast_controls({"type": "local_live", "mode": cmd[5:], "source": source})
         logger.info("local LIVE %s from %s", cmd[5:], source)
+        diag.record_command(cmd, None, source)
         return timer.snapshot()
     if cmd in ("group_blackout", "group_show", "group_blackout_toggle"):  # Stream Deck group keys (value = group id)
         gid = str(seconds or "")
@@ -652,6 +653,16 @@ async def get_state():
 async def timer_command(body: CommandIn, who=Depends(require_auth)):
     return await execute_command(body.command, body.group_id if body.command.startswith("group_") else body.seconds, "api" if who == "api" else f"console:{who[8:]}")
 
+
+
+class LiveIn(BaseModel):
+    mode: Literal["on", "off", "toggle"]
+
+
+@api.post("/local-display/live", tags=["timer"], summary="Lokaal Master-scherm LIVE aan/uit (admin)")
+async def local_display_live(body: LiveIn, who=Depends(require_admin)):
+    await execute_command({"on": "live_enter", "off": "live_exit"}.get(body.mode, "live_toggle"), None, f"remote:{who}")
+    return {"ok": True, "mode": body.mode}
 
 @api.get("/settings", tags=["settings"])
 async def read_settings(who=Depends(require_auth)):

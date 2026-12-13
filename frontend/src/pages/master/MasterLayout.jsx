@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useCallback, useEffect, useRef } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Network as NetIcon, Settings as Cog, PackageOpen, Tv, Stethoscope, Wifi, WifiOff } from "lucide-react";
@@ -79,7 +80,9 @@ const LiveButton = () => {
   const { t } = useI18n();
   const { setLive } = useMaster();
   const remote = !isLocalScreen();
-  const go = () => (remote ? api.post("/timer/command", { command: "live_enter" }) : setLive(true));
+  const go = () => (remote
+    ? api.post("/local-display/live", { mode: "on" }).then(() => toast.success(t("liveRemoteSent"))).catch(() => toast.error(t("liveRemoteFail")))
+    : setLive(true));
   return (
     <button data-testid="live-button" onClick={go} title={remote ? t("liveRemoteHint") : t("liveHint")}
       className="tt-btn tt-btn-orange tt-btn-sm !px-4 font-black tracking-[0.2em]"><Tv className="w-4 h-4" />LIVE</button>

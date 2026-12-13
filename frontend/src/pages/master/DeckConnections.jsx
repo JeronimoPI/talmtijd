@@ -86,8 +86,8 @@ const SatPanel = ({ t }) => {
       <p className="text-xs text-[#B45309]">{t("satWarning")}</p>
       <div className="flex flex-wrap gap-2 items-center mt-2">
         <button data-testid="satellite-toggle-button" className={`tt-btn tt-btn-sm ${s.enabled ? "tt-btn-orange" : "tt-btn-light"}`} onClick={() => put({ enabled: !s.enabled })}>{s.enabled ? t("satOn") : t("satOff")}</button>
-        <input data-testid="satellite-port-input" type="number" className="tt-input !min-h-[36px] w-28" defaultValue={s.port} onBlur={(e) => Number(e.target.value) !== s.port && put({ port: Number(e.target.value) })} />
-        <span className="text-xs" data-testid="satellite-running">{s.running ? `TCP ${s.port} ${t("active")}` : t("inactive")}</span>
+        <input data-testid="satellite-port-input" type="number" className="tt-input !min-h-[36px] !w-28" defaultValue={s.port} onBlur={(e) => Number(e.target.value) !== s.port && put({ port: Number(e.target.value) })} />
+        <span className={`px-3 py-1 text-xs font-bold uppercase tracking-wider border ${s.running ? "bg-[#E8F7EE] border-[#1F9D55] text-[#1F7A45]" : "bg-[#F1F4F8] border-[#C9D3DF] text-[#5A6E85]"}`} data-testid="satellite-running">{s.running ? `TCP ${s.port} ${t("active")}` : t("inactive")}</span>
       </div>
       <NetPanel t={t} source="satellite" />
     </div>

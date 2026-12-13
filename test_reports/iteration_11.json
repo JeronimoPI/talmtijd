@@ -1,0 +1,42 @@
+{
+  "summary": "Tested local LIVE mode, the startup Master/Slave choice and the new Stream Deck connection panel, on both backend and frontend (PIN 1234, preview URL, 1920x1080). Almost everything works. One requested endpoint is missing: POST /api/local-display/live returns 404 for every request. In preview (remote hostname), the header LIVE button only sends a live_enter command and the window does not switch. This is by design, but it contradicts the review request and the user gets no feedback. Working: Setup page (remember on/off, auto-redirect to /master), LIVE via the Settings test button (live-view, live-countdown-clock, header and nav hidden, timer kept running 1:25->1:23 with status 'running', ESC exits, three corner taps exit, custom exit key F9 exits, touch-exit disabled is respected, hide-cursor class applied, local_profile_id=jury renders the JURY title), Lokaal scherm settings save and persist, the 'local' profile cannot be deleted (400), live_* commands do not change timer state or display counts, and the Stream Deck page (method selector panels, FIND STREAM DECKS honestly reports 'Geen Stream Deck gevonden', Elgato plugin download, Satellite toggle on/off, LIVE actions in the key editor, layout save).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/local-display/live", "issue": "Endpoint not implemented. It returns 404 for no-auth, valid mode (on/off/toggle) and invalid mode requests. Expected: 401 without a token, {ok:true} for on|off|toggle, 400/422 for an invalid mode, and it must broadcast local_live without touching the timer.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/command", "issue": "Does not exist (404). live_* commands only work through POST /api/timer/command, where they work correctly. Add an alias or fix the docs/review request."},
+      {"endpoint": "execute_command live_*", "issue": "Not recorded via diag.record_command, so LIVE commands are missing from the diagnostics command history (only logger.info)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MasterLayout LiveButton", "issue": "On a non-localhost hostname, clicking the LIVE button only POSTs live_enter. Nothing visible happens (no toast or hint, only the title tooltip), so a remote admin thinks the button is broken. Show a toast such as 'LIVE command sent to the Master screen' or open LIVE locally too.", "selector": "[data-testid='live-button']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Remote admin LIVE", "issue": "The frontend has no caller or UI for /api/local-display/live, and the backend endpoint is missing.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Stream Deck > Companion Satellite", "issues": ["satellite-port-input stretches full width: the w-28 class is overridden by tt-input, so the field is oversized for a port number", "The running indicator ('Uit') sits alone on its own line and is easy to miss"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_local_live_deck.py", "/app/test_reports/pytest/pytest_iter11.xml"],
+  "action_items": [
+    "Implement POST /api/local-display/live (require_admin, body {mode: on|off|toggle}, validate the mode, broadcast {type:'local_live', mode: enter|exit|toggle}, return {ok:true}, timer unchanged)",
+    "Give feedback (toast) when the LIVE header button is clicked from a remote hostname",
+    "Optional: add a /api/command alias, or update the docs to say /api/timer/command",
+    "Optional: check r.ok in ElgatoPanel.download before creating the blob (an error JSON would currently be saved as the plugin file)",
+    "Test maintenance: tests/test_registry_updates.py (4 failures) hits the announce rate limit, which is now keyed on the last proxy X-Forwarded-For hop, so the test's XFF spoofing no longer bypasses it. Unrelated to this feature. Run tests/test_groups_direct.py with -n 0, since it fails under xdist because of the shared global timer and state."
+  ],
+  "critical_code_review_comments": [
+    "The review request says LIVE comes from the header button, but LiveButton uses setLive(true) only when isLocalScreen(). In preview the header button cannot enter LIVE, so only the Settings 'LIVE' test button can be used for preview testing.",
+    "LiveView fullscreenchange handler stores state on the function object (fs.was). It works, but a ref would be clearer.",
+    "In ElgatoPanel the fetch has no error handling: no try/catch and no r.ok check."
+  ],
+  "updated_files": ["/app/backend/tests/test_local_live_deck.py"],
+  "success_rate": {"backend": "72% (13/18 new tests; the 5 failures are all the missing /api/local-display/live)", "frontend": "95%"},
+  "seed_data_creation": "None. Settings, Stream Deck layouts and the satellite flag were restored to their original values after the tests. A TEST_probe screen created by curl was deleted by id.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "LIVE in preview: use [data-testid=settings-live-test-button] on /master/settings. The header live-button only sends a command on remote hostnames. Run test_local_live_deck.py; its /api/local-display/live tests should pass once the endpoint is implemented. Run the full suite with care: xdist parallelism and the announce rate limit cause unrelated failures in test_groups_direct and test_registry_updates."
+}
