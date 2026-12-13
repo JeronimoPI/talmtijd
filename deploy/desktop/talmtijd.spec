@@ -9,7 +9,7 @@ BACKEND = ROOT / "backend"
 FRONT = ROOT / "frontend" / "build"
 IS_MAC = sys.platform == "darwin"
 
-datas = [(str(FRONT), "frontend")]
+datas = [(str(FRONT), "frontend"), (str(BACKEND / "elgato_plugin"), "elgato_plugin")]
 binaries = []
 # HID library for Stream Deck (downloaded by the build scripts into deploy/desktop/lib)
 libdir = ROOT / "deploy" / "desktop" / "lib"
@@ -17,7 +17,7 @@ if libdir.exists():
     binaries += [(str(p), ".") for p in libdir.iterdir() if p.suffix in (".dll", ".dylib")]
 
 hidden = [
-    "server", "filestore", "discovery", "diagnostics", "streamdeck_service", "registry", "network", "updates",
+    "server", "filestore", "discovery", "diagnostics", "streamdeck_service", "registry", "network", "updates", "decks", "satellite", "hub_client", "make_elgato_plugin", "websockets",
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl",
     "uvicorn.protocols.websockets.auto", "uvicorn.protocols.websockets.websockets_impl", "uvicorn.lifespan.on",
     "StreamDeck.Transport.LibUSBHIDAPI", "multipart", "psutil",

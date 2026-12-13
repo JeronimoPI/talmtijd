@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Talmtijd (autostart)
+Exec=sh -c '. /etc/default/talmtijd; [ "$AUTOSTART" = "1" ] && exec /opt/talmtijd/bin/kiosk.sh "http://localhost:8001/" master'
+Icon=talmtijd
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

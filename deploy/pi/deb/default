@@ -1,0 +1,3 @@
+# Talmtijd on Raspberry Pi (kept on updates)
+# AUTOSTART=1: open Talmtijd fullscreen after login (startup screen MASTER / SLAVE; screen blanking off, cursor hidden)
+AUTOSTART=1

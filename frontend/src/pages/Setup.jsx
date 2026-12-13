@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MonitorPlay, Radio } from "lucide-react";
 import { LangToggle, Logo, SpeedLines } from "../components/Brand";
@@ -24,9 +24,11 @@ export default function Setup() {
   const { t } = useI18n();
   const nav = useNavigate();
   const [params] = useSearchParams();
+  const [remember, setRemember] = useState(localStorage.getItem("tt_remember_role") === "1");
+  const choose = (role) => { localStorage.setItem("tt_remember_role", remember ? "1" : "0"); localStorage.setItem(ROLE_KEY, role); nav(role === "master" ? "/login" : "/screen"); };
 
   useEffect(() => {
-    if (params.get("choose")) return;
+    if (params.get("choose") || localStorage.getItem("tt_remember_role") !== "1") return;  // startup choice unless remembered
     const role = localStorage.getItem(ROLE_KEY);
     if (role === "master") nav("/master", { replace: true });
     if (role === "client") nav("/screen", { replace: true });
@@ -47,9 +49,13 @@ export default function Setup() {
         <div className="tt-rule mt-10 mb-10 max-w-xl" />
         <div className="tt-eyebrow mb-5">{t("chooseRole")}</div>
         <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
-          <RoleCard testId="role-select-master-button" icon={Radio} title={t("master")} desc={t("masterDesc")} onClick={() => nav("/login")} dark />
-          <RoleCard testId="role-select-client-button" icon={MonitorPlay} title={t("client")} desc={t("clientDesc")} onClick={() => { localStorage.setItem(ROLE_KEY, "client"); nav("/screen"); }} />
+          <RoleCard testId="role-select-master-button" icon={Radio} title={t("master")} desc={t("masterDesc")} onClick={() => choose("master")} dark />
+          <RoleCard testId="role-select-client-button" icon={MonitorPlay} title={t("client")} desc={t("clientDesc")} onClick={() => choose("client")} />
         </div>
+        <label className="flex items-center gap-3 mt-8 text-sm font-bold text-[#0B1528] cursor-pointer w-fit" data-testid="role-remember-label">
+          <input data-testid="role-remember-checkbox" type="checkbox" className="w-5 h-5 accent-[#FF5E1A]" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          {t("rememberRole")}
+        </label>
       </main>
     </div>
   );

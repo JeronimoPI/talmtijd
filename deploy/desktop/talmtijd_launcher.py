@@ -9,6 +9,8 @@ Chrome/Edge app window (Master) or full-screen kiosk (Client).
   Talmtijd --install-autostart   start automatically at login
   Talmtijd --remove-autostart
   Talmtijd --reset-role          show the Master/Client choice again
+  Talmtijd --hub --registry http://192.168.10.100 [--hub-name NAME]
+                                 Stream Deck Hub: USB Stream Decks on this computer for a Master on the network
 """
 import argparse
 import json
@@ -47,9 +49,16 @@ def bundle_dir() -> Path:
 
 def expose_bundled_libs():
     """Frozen macOS app: let ctypes.util.find_library (Stream Deck -> libhidapi.dylib) see the libraries inside the bundle."""
-    if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
-        paths = [str(bundle_dir()), str(Path(sys.executable).parent)]
+    if not getattr(sys, "frozen", False):
+        return
+    paths = [str(bundle_dir()), str(Path(sys.executable).parent)]
+    if SYSTEM == "Darwin":
         os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(paths + [os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "/usr/local/lib:/usr/lib")])
+    elif SYSTEM == "Windows":  # ctypes.util.find_library("hidapi") only searches PATH -> bundled hidapi.dll was never found
+        os.environ["PATH"] = os.pathsep.join(paths + [os.environ.get("PATH", "")])
+        for p in paths:
+            if os.path.isdir(p):
+                os.add_dll_directory(p)
 
 
 def selftest(port: int, ddir: Path) -> int:
@@ -204,8 +213,21 @@ def main():
     ap.add_argument("--remove-autostart", action="store_true")
     ap.add_argument("--reset-role", action="store_true")
     ap.add_argument("--selftest", action="store_true", help="check bundled libraries + server start, then exit")
+    ap.add_argument("--hub", action="store_true", help="run as Stream Deck Hub (no Master on this computer)")
+    ap.add_argument("--registry", default="", help="Registry address for --hub, e.g. http://192.168.10.100")
+    ap.add_argument("--hub-name", default="")
     a = ap.parse_args()
     expose_bundled_libs()
+    if a.hub:
+        backend = bundle_dir() / "backend"
+        if backend.exists():
+            sys.path.insert(0, str(backend))
+        import asyncio
+        import logging
+        from hub_client import Hub
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        asyncio.run(Hub(data_dir() / "hub.json", a.registry, a.hub_name).run())
+        return
     if a.selftest:
         tmp = Path(os.environ.get("TALMTIJD_SELFTEST_DIR") or (Path.home() / ".talmtijd-selftest"))
         tmp.mkdir(parents=True, exist_ok=True)
@@ -230,10 +252,10 @@ def main():
             sys.exit(1)
     print(f"Talmtijd running on http://localhost:{a.port} (data: {ddir}, role: {role or 'not chosen'})")
     if not a.no_browser:
-        path = "/display" if role == "client" else "/master" if role == "master" else "/"
+        path = "/"  # startup screen: MASTER / SLAVE (skipped automatically when "remember" was ticked)
         proc = open_ui(f"http://localhost:{a.port}{path}", a.kiosk or role == "client", ddir)
         if proc and role == "client":  # keep the kiosk alive
-            threading.Thread(target=lambda: [proc.wait(), time.sleep(2), open_ui(f"http://localhost:{a.port}/display", True, ddir)], daemon=True).start()
+            threading.Thread(target=lambda: [proc.wait(), time.sleep(2), open_ui(f"http://localhost:{a.port}/screen", True, ddir)], daemon=True).start()
     try:
         while True:
             time.sleep(1)

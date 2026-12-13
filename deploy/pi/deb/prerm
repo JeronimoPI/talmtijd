@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+  for u in talmtijd talmtijd-agent talmtijd-netfallback talmtijd-port80 talmtijd-mdns; do
+    systemctl disable --now "$u.service" >/dev/null 2>&1 || true
+  done
+fi
+exit 0

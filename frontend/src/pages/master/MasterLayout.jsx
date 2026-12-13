@@ -1,9 +1,11 @@
+import { useCallback, useEffect, useRef } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Network as NetIcon, Settings as Cog, PackageOpen, Stethoscope, Wifi, WifiOff } from "lucide-react";
+import { Gamepad2, LayoutGrid, LogOut, Monitor, Palette, Network as NetIcon, Settings as Cog, PackageOpen, Tv, Stethoscope, Wifi, WifiOff } from "lucide-react";
 import { LangToggle, Logo, SpeedLines } from "../../components/Brand";
 import { useI18n } from "../../lib/i18n";
 import { TOKEN_KEY, api } from "../../lib/api";
 import { MasterProvider, useMaster } from "./MasterContext";
+import { LiveView, isLocalScreen } from "./LiveView";
 
 const TABS = [
   ["/master", "tabControl", LayoutGrid, "nav-control-tab", true],
@@ -55,6 +57,7 @@ const Header = () => {
         </div>
         <div className="flex-1" />
         <StatusChips />
+        <LiveButton />
         <LangToggle />
         <button data-testid="logout-button" onClick={logout} className="tt-btn tt-btn-light tt-btn-sm" title={t("logout")}><LogOut className="w-4 h-4" /></button>
       </div>
@@ -72,15 +75,44 @@ const Header = () => {
   );
 };
 
-export default function MasterLayout() {
+const LiveButton = () => {
+  const { t } = useI18n();
+  const { setLive } = useMaster();
+  const remote = !isLocalScreen();
+  const go = () => (remote ? api.post("/timer/command", { command: "live_enter" }) : setLive(true));
   return (
-    <MasterProvider>
-      <div className="min-h-screen bg-[#F4F6F9]" data-testid="master-console">
+    <button data-testid="live-button" onClick={go} title={remote ? t("liveRemoteHint") : t("liveHint")}
+      className="tt-btn tt-btn-orange tt-btn-sm !px-4 font-black tracking-[0.2em]"><Tv className="w-4 h-4" />LIVE</button>
+  );
+};
+
+const Console = () => {
+  const { live, setLive, settings } = useMaster();
+  const started = useRef(false);
+  useEffect(() => {  // optional: start in LIVE on the Master computer (explicitly enabled in Settings)
+    if (!started.current && settings && isLocalScreen()) {
+      started.current = true;
+      if (settings.live_autostart) setLive(true);
+    }
+  }, [settings, setLive]);
+  const exit = useCallback(() => setLive(false), [setLive]);
+  return (
+    <>
+      <div className="min-h-screen bg-[#F4F6F9]" data-testid="master-console" style={live ? { display: "none" } : undefined}>
         <Header />
         <main className="px-4 sm:px-8 py-6 max-w-[1600px] mx-auto">
           <Outlet />
         </main>
       </div>
+      {live && <LiveView onExit={exit} />}
+    </>
+  );
+};
+
+export default function MasterLayout() {
+  return (
+    <MasterProvider>
+      <Console />
     </MasterProvider>
   );
 }

@@ -6,10 +6,11 @@ import { ColorField, Field, Section, Select } from "../../components/Form";
 import { useI18n } from "../../lib/i18n";
 import { api, errMsg } from "../../lib/api";
 import { useMaster } from "./MasterContext";
+import { DeckConnections } from "./DeckConnections";
 
 const MODELS = { mini: { name: "Mini", cols: 3, keys: 6 }, mk2: { name: "MK.2", cols: 5, keys: 15 }, xl: { name: "XL", cols: 8, keys: 32 } };
 const ICONS = { play: Play, pause: Pause, stop: Square, reset: RotateCcw, restart: RotateCw, plus: Plus, minus: Minus, blackout: SquareSlash };
-const ACTIONS = ["none", "toggle", "start", "pause", "resume", "stop", "reset", "restart", "select", "adjust", "blackout", "show", "blackout_toggle", "timer_display", "status_displays", "group_blackout_toggle", "group_blackout", "group_show", "page_next", "page_prev", "page_goto"];
+const ACTIONS = ["none", "toggle", "start", "pause", "resume", "stop", "reset", "restart", "select", "adjust", "blackout", "show", "blackout_toggle", "timer_display", "status_displays", "group_blackout_toggle", "group_blackout", "group_show", "live_toggle", "live_enter", "live_exit", "page_next", "page_prev", "page_goto"];
 const GROUP_ACTIONS = ["group_blackout_toggle", "group_blackout", "group_show"];
 const NEEDS_VALUE = ["select", "adjust", "page_goto"];
 const blankKey = () => ({ action: "none", value: null, label: "", icon: "", bg: "#0B1528", fg: "#FFFFFF", long_action: "none", long_value: null });
@@ -98,6 +99,7 @@ export default function StreamDeck() {
 
   return (
     <div className="space-y-5 tt-fade" data-testid="streamdeck-page">
+      <DeckConnections />
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex-1"><div className="tt-eyebrow">{t("tabDeck")}</div><h1 className="tt-h1 text-4xl mt-1">Stream Deck {MODELS[model].name}</h1></div>
         <button data-testid="deck-export-button" className="tt-btn tt-btn-light tt-btn-sm" onClick={exportJson}><Download className="w-4 h-4" />{t("export")}</button>

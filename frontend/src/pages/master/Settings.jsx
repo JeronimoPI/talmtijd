@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Copy, Download, ExternalLink, KeyRound, Trash2, Upload } from "lucide-react";
 import { Field, Section, Select, ToggleRow } from "../../components/Form";
+import { LocalDisplay } from "./LocalDisplay";
 import { useI18n } from "../../lib/i18n";
 import { BACKEND, ROLE_KEY, api, errMsg } from "../../lib/api";
 import { EVENTS, parseTime, secLabel } from "../../lib/time";
@@ -165,7 +166,7 @@ export default function Settings() {
       <div><div className="tt-eyebrow">{t("tabSettings")}</div><h1 className="tt-h1 text-4xl mt-1">{t("tabSettings")}</h1></div>
       <div className="grid xl:grid-cols-2 gap-6 items-start">
         <div className="space-y-6"><General /><Pin /><OperatorPin /></div>
-        <div className="space-y-6"><Presets /><ApiAndBackup /></div>
+        <div className="space-y-6"><LocalDisplay /><Presets /><ApiAndBackup /></div>
       </div>
     </div>
   );

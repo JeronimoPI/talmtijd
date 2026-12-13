@@ -108,3 +108,17 @@ Instellingen → Back-up downloaden / Herstellen uit bestand (instellingen, prof
 
 ## Fase 2 / 3 (nog niet gebouwd)
 Watchdog, herstarten op afstand via lokale agent, updates met rollback, geluid en GPIO, duurtest 12 uur, test met 20 schermen.
+
+## Raspberry Pi installer (.deb, Raspberry Pi OS 64-bit, Pi 4 / Pi 5)
+- Build: `bash deploy/pi/build_deb.sh` → `dist/talmtijd_<version>_arm64.deb` (CI job `raspberry-pi`, artifact `Talmtijd-RaspberryPi-arm64`).
+- Install (offline OK): `sudo apt install ./talmtijd_<version>_arm64.deb` — dependencies come from Raspberry Pi OS; Python packages are installed from bundled aarch64 wheels (no compiling, no internet for the app itself).
+- Installs: backend + frontend in `/opt/talmtijd`, data in `/var/lib/talmtijd` (kept on update/remove; removed on `apt purge`), systemd `talmtijd.service` (auto start + restart on failure), watchdog, network fallback, mDNS, port 80, Stream Deck udev rule (no root needed), desktop launcher + autostart.
+- Autostart window: `/etc/default/talmtijd` → `AUTOSTART=1|0`. Screen blanking off + hidden cursor are handled by `kiosk.sh`.
+- Update: install a newer .deb (or the built-in update function). Uninstall: `sudo apt remove talmtijd` (`purge` also deletes data).
+- Stream Deck: plug in after install (or reconnect once) so the udev rule applies.
+
+## Startup screen and LIVE mode (all platforms)
+- Start: choose MASTER or SLAVE; "Onthoud deze keuze" skips the screen next time. Instellingen → Lokaal scherm → "Opstartkeuze opnieuw tonen" undoes it.
+- LIVE (orange button in Master header): this window shows the countdown fullscreen with the "Lokaal Master-scherm" profile (or any chosen profile). It is not a registered display and is not counted.
+- Exit: ESC, own key, Stream Deck action "LIVE uit/wissel", hidden tap (3× top-left corner, can be turned off), or remotely (admin) via Instellingen → Lokaal scherm / `POST /api/local-display/live {"mode":"on|off|toggle"}`.
+- LIVE only changes the local view; timer, displays, Stream Deck, registry keep running.

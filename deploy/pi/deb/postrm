@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+  rm -rf /opt/talmtijd/venv
+  rm -f /etc/sudoers.d/talmtijd
+  systemctl daemon-reload || true
+fi
+if [ "$1" = "purge" ]; then  # configuration and data only removed on purge
+  rm -rf /opt/talmtijd /var/lib/talmtijd
+  userdel talmtijd 2>/dev/null || true
+fi
+exit 0

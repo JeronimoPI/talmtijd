@@ -15,7 +15,7 @@ from typing import List, Optional
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
@@ -24,6 +24,8 @@ from discovery import Discovery, local_ips
 from streamdeck_service import StreamDeckService
 from updates import UpdateError, Updates
 from registry import DirectHub, Registry, build_router
+from decks import NetDecks, build_deck_router
+from satellite import SatelliteServer
 from network import Network, NetworkIn, NetError, interfaces as net_interfaces
 from types import SimpleNamespace
 
@@ -100,6 +102,7 @@ SEED_PROFILES = [
     {"id": "compact", "name": "Compact", "format": "auto", "margin_pct": 2},
     {"id": "led", "name": "LED-bord", "margin_pct": 0, "font_size_pct": 110, "font_family": "IBM Plex Sans", "font_weight": 700},
     {"id": "staand", "name": "Staand", "orientation": "portrait", "show_event": True},
+    {"id": "local", "name": "Lokaal Master-scherm", "show_event": True, "show_title": False},
     {"id": "livestream", "name": "Livestream", "transparent_bg": True, "text_shadow": True, "show_event": True, "show_progress": True,
      "layout_mode": "custom", "layout": {"time": {"x": 88, "y": 86, "size": 18}, "event": {"x": 88, "y": 75, "size": 3},
                                          "progress": {"x": 88, "y": 95, "size": 1, "width": 20}}},
@@ -152,7 +155,7 @@ class LoginIn(BaseModel):
 
 
 class CommandIn(BaseModel):
-    command: str = Field(description="start|pause|resume|toggle|stop|reset|restart|select|set|adjust|blackout|show|blackout_toggle|group_blackout|group_show|group_blackout_toggle")
+    command: str = Field(description="start|pause|resume|toggle|stop|reset|restart|select|set|adjust|blackout|show|blackout_toggle|group_blackout|group_show|group_blackout_toggle|live_enter|live_exit|live_toggle")
     seconds: Optional[float] = None
     group_id: Optional[str] = Field(None, max_length=20, description="for group_blackout|group_show|group_blackout_toggle")
 
@@ -168,6 +171,11 @@ class SettingsIn(BaseModel):
     default_profile_id: Optional[str] = None
     auto_recover: Optional[bool] = None
     screen_persistence: Optional[str] = None
+    local_profile_id: Optional[str] = Field(None, max_length=40)
+    live_touch_exit: Optional[bool] = None
+    live_autostart: Optional[bool] = None
+    live_exit_key: Optional[str] = Field(None, max_length=20)
+    live_hide_cursor: Optional[bool] = None
 
 
 class PinChangeIn(BaseModel):
@@ -388,6 +396,10 @@ async def token_valid(token: Optional[str]) -> bool:
 
 # ---------------- Command execution ----------------
 async def execute_command(cmd: str, seconds, source: str = "api") -> dict:
+    if cmd in ("live_enter", "live_exit", "live_toggle"):  # local Master screen only (admin window on this computer)
+        await hub.broadcast_controls({"type": "local_live", "mode": cmd[5:], "source": source})
+        logger.info("local LIVE %s from %s", cmd[5:], source)
+        return timer.snapshot()
     if cmd in ("group_blackout", "group_show", "group_blackout_toggle"):  # Stream Deck group keys (value = group id)
         gid = str(seconds or "")
         action = ("show" if registry.group_blackout.get(gid) else "blackout") if cmd == "group_blackout_toggle" else cmd[6:]
@@ -735,6 +747,8 @@ async def update_profile(pid: str, body: ProfileIn, _=Depends(require_admin)):
 async def delete_profile(pid: str, _=Depends(require_admin)):
     if pid == settings_cache.get("default_profile_id"):
         raise HTTPException(400, "Cannot delete default profile")
+    if pid == "local":
+        raise HTTPException(400, "The built-in local Master display profile cannot be deleted")
     await db.profiles.delete_one({"id": pid})
     await db.displays.update_many({"profile_id": pid}, {"$set": {"profile_id": None}})
     await push_config()
@@ -801,6 +815,79 @@ def sd_status():
 @api.get("/streamdeck/status", tags=["streamdeck"])
 async def streamdeck_status(_=Depends(require_admin)):
     return sd_status()
+
+
+class SatelliteIn(BaseModel):
+    enabled: bool
+    port: int = Field(16622, ge=1024, le=65535)
+
+
+async def run_on_master(mid, action, value, source):
+    """Command from a network Stream Deck: only ever executed on its assigned Master."""
+    if mid == settings_cache["master_id"]:
+        await execute_command(action, value, source)
+        return
+    ws = registry.master_ws.get(mid)
+    if ws:
+        await ws.send_json({"type": "command", "command": action, "value": value, "source": source})
+
+
+satellite = None
+
+
+async def start_satellite():
+    global satellite
+    if satellite:
+        await satellite.stop()
+        satellite = None
+    if settings_cache.get("satellite_enabled"):
+        satellite = SatelliteServer(netdecks, int(settings_cache.get("satellite_port") or 16622))
+        try:
+            await satellite.start()
+        except OSError as exc:
+            logger.error("Companion Satellite server could not start: %s", exc)
+            satellite = None
+
+
+@api.post("/streamdeck/scan", tags=["streamdeck"], summary="FIND STREAM DECKS: direct USB scan op deze computer + diagnose")
+async def streamdeck_scan(_=Depends(require_admin)):
+    if not sd:
+        return {**sd_status(), "diagnosis": "service_not_running", "host": socket.gethostname(), "conflicts": []}
+    return await asyncio.to_thread(sd.scan)
+
+
+class IdentifyIn(BaseModel):
+    serial: str = Field(max_length=64)
+
+
+@api.post("/streamdeck/identify", tags=["streamdeck"])
+async def streamdeck_identify(body: IdentifyIn, _=Depends(require_admin)):
+    if not sd or body.serial not in sd.decks:
+        raise HTTPException(404, "Stream Deck not connected")
+    sd.identify[body.serial] = time.time() + 8
+    sd.decks[body.serial]["cache"].clear()
+    return {"ok": True}
+
+
+@api.get("/streamdeck/satellite", tags=["streamdeck"])
+async def satellite_status(_=Depends(require_admin)):
+    return {"enabled": bool(settings_cache.get("satellite_enabled")), "port": int(settings_cache.get("satellite_port") or 16622),
+            "running": satellite is not None, "tested_with_real_client": False}
+
+
+@api.put("/streamdeck/satellite", tags=["streamdeck"], summary="Companion Satellite-server aan/uit (geen authenticatie, alleen lokaal netwerk)")
+async def satellite_config(body: SatelliteIn, _=Depends(require_admin)):
+    await save_settings({"satellite_enabled": body.enabled, "satellite_port": body.port})
+    await start_satellite()
+    return await satellite_status()
+
+
+@api.get("/streamdeck/elgato-plugin", tags=["streamdeck"], summary="Officiële Elgato-plugin (.streamDeckPlugin) downloaden")
+async def elgato_plugin(_=Depends(require_admin)):
+    from make_elgato_plugin import build_plugin
+    data = await asyncio.to_thread(build_plugin)
+    return Response(content=data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="be.atletiekevents.talmtijd.streamDeckPlugin"'})
 
 
 @api.get("/streamdeck/layouts", tags=["streamdeck"])
@@ -1118,6 +1205,8 @@ async def registry_uplink(url: str, key: str):
                         msg = json.loads(raw)
                         if msg.get("type") == "ping":
                             await ws.send(json.dumps({"type": "pong", "t0": msg.get("t0")}))
+                        elif msg.get("type") == "command" and msg.get("command"):  # Stream Deck on another Hub, routed by the registry
+                            await execute_command(str(msg["command"]), msg.get("value"), str(msg.get("source") or "registry")[:60])
                         elif msg.get("type") == "allow" and isinstance(msg.get("screens"), dict):
                             await direct.set_allow(msg["screens"])
                         elif msg.get("type") == "unauthorized":
@@ -1131,6 +1220,8 @@ async def registry_uplink(url: str, key: str):
 
 app.include_router(api)
 app.include_router(build_router(registry, require_admin, require_auth))
+netdecks = NetDecks(db, registry, run_on_master, lambda: layouts_cache, display_counts, iso_now)
+app.include_router(build_deck_router(netdecks, require_admin, lambda req: registry.rate_ok(req.client.host if req.client else "?")), prefix="/api")
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -1165,11 +1256,14 @@ async def startup():
     await registry.refresh_group_state()
     network.ensure_default()
     await direct.load()
+    await netdecks.load()
+    app.state.decks = asyncio.create_task(netdecks.tick())
+    await start_satellite()
     if os.environ.get("REGISTRY_URL") and os.environ.get("REGISTRY_JOIN_KEY"):
         app.state.uplink = asyncio.create_task(registry_uplink(os.environ["REGISTRY_URL"], os.environ["REGISTRY_JOIN_KEY"]))
     if os.environ.get("STREAMDECK_ENABLED", "1") == "1":
         sd = StreamDeckService(asyncio.get_running_loop(), lambda: {**timer.snapshot(), "group_blackout": dict(registry.group_blackout)},
-                               lambda: layouts_cache, display_counts, execute_command)
+                               lambda: layouts_cache, display_counts, execute_command, host=socket.gethostname())
         sd.start()
     if os.environ.get("DISCOVERY_ENABLED", "1") == "1":
         discovery = Discovery(own_beacon, HTTP_PORT)

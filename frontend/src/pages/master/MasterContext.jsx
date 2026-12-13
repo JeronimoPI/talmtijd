@@ -15,11 +15,16 @@ export function MasterProvider({ children }) {
   const [deck, setDeck] = useState(null);
   const [settings, setSettings] = useState(null);
   const [profiles, setProfiles] = useState([]);
+  const [live, setLive] = useState(false);
 
   const onMessage = useCallback((m) => {
     if (m.type === "state") setState(m.state);
     if (m.type === "displays") setDisplays(m.displays);
     if (m.type === "streamdeck") setDeck(m.status);
+    // LIVE commands (Stream Deck / remote admin) only switch the window on the Master computer itself
+    if (m.type === "local_live" && ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)) {
+      setLive((v) => (m.mode === "toggle" ? !v : m.mode === "enter"));
+    }
     if (m.type === "unauthorized") {
       localStorage.removeItem(TOKEN_KEY);
       nav("/login");
@@ -50,6 +55,6 @@ export function MasterProvider({ children }) {
     }
   }, []);
 
-  const value = { state, displays, deck, settings, setSettings, profiles, loadProfiles, loadSettings, loadDisplays, command, sock };
+  const value = { state, displays, deck, settings, setSettings, profiles, loadProfiles, loadSettings, loadDisplays, command, sock, live, setLive };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

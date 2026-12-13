@@ -1,0 +1,39 @@
+#!/bin/sh
+# Talmtijd .deb post-install: offline venv from bundled wheels, service user, udev rules, systemd units.
+set -e
+OPT=/opt/talmtijd
+DATA=/var/lib/talmtijd
+[ "$1" = "configure" ] || exit 0
+
+id talmtijd >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin talmtijd
+for g in plugdev video netdev input; do getent group "$g" >/dev/null && usermod -aG "$g" talmtijd || true; done
+mkdir -p "$DATA/uploads" "$DATA/logs"
+chown -R talmtijd:talmtijd "$DATA"
+
+python3 -m venv "$OPT/venv"
+"$OPT/venv/bin/pip" install --no-index --find-links "$OPT/wheels" -r "$OPT/requirements-pi.txt" -q
+
+if [ ! -f "$OPT/backend/.env" ]; then  # kept on updates (configuration is preserved)
+  cat > "$OPT/backend/.env" <<EOF
+STORAGE=file
+DATA_DIR=$DATA
+UPLOAD_DIR=$DATA/uploads
+LOG_DIR=$DATA/logs
+STATIC_DIR=$OPT/frontend
+CORS_ORIGINS=*
+STREAMDECK_ENABLED=1
+PUBLIC_HTTP_PORT=80
+EOF
+fi
+chown -R talmtijd:talmtijd "$OPT/backend"
+sed -i "s/__USER__/talmtijd/" /lib/systemd/system/talmtijd.service /lib/systemd/system/talmtijd-agent.service 2>/dev/null || true
+printf 'talmtijd ALL=(root) NOPASSWD: /usr/bin/systemctl restart talmtijd.service\ntalmtijd ALL=(root) NOPASSWD: %s/bin/talmtijd-net *\n' "$OPT" > /etc/sudoers.d/talmtijd
+chmod 440 /etc/sudoers.d/talmtijd
+
+udevadm control --reload-rules && udevadm trigger --subsystem-match=usb || true
+systemctl daemon-reload
+systemctl enable talmtijd.service talmtijd-netfallback.service talmtijd-port80.service talmtijd-mdns.service avahi-daemon.service >/dev/null 2>&1 || true
+systemctl restart talmtijd-port80.service || echo "WARN: port 80 redirect not active (use :8001)"
+systemctl restart talmtijd.service
+systemctl restart talmtijd-mdns.service || true
+echo "Talmtijd installed: http://$(hostname -I | cut -d' ' -f1)/  (Stream Deck: reconnect the USB cable once)"

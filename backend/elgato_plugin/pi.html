@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Talmtijd</title>
+<style>body{font-family:-apple-system,Segoe UI,sans-serif;font-size:12px;color:#ddd;background:#2d2d2d;margin:8px}
+label{display:block;margin:8px 0 2px}input{width:100%;box-sizing:border-box;background:#3d3d3d;color:#fff;border:1px solid #555;padding:4px}
+p{color:#999}</style></head>
+<body>
+<label>Master (IP of hostname)</label><input id="host" placeholder="192.168.10.100">
+<label>Poort</label><input id="port" placeholder="80">
+<label>API-sleutel (Instellingen → API)</label><input id="apikey" type="password">
+<div id="secwrap"><label>Seconden (Tijd + / - of Tijd kiezen)</label><input id="seconds" type="number" placeholder="10"></div>
+<p>Werkt zonder internet op het lokale netwerk. Laat deze Stream Deck níet ook door Talmtijd via USB bedienen.</p>
+<script>
+let sd, uuid, actionInfo, global = {}, settings = {};
+const $ = (id) => document.getElementById(id);
+function send(o) { sd.send(JSON.stringify(o)); }
+function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, inActionInfo) {
+  uuid = inUUID; actionInfo = JSON.parse(inActionInfo); settings = actionInfo.payload.settings || {};
+  const a = actionInfo.action.split(".").pop();
+  $("secwrap").style.display = a === "adjust" || a === "preset" ? "" : "none";
+  $("seconds").value = settings.seconds || "";
+  sd = new WebSocket("ws://127.0.0.1:" + port);
+  sd.onopen = () => { send({ event: registerEvent, uuid }); send({ event: "getGlobalSettings", context: uuid }); };
+  sd.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.event === "didReceiveGlobalSettings") { global = m.payload.settings || {}; ["host", "port", "apikey"].forEach((k) => { $(k).value = global[k] || ""; }); }
+  };
+  ["host", "port", "apikey"].forEach((k) => $(k).addEventListener("change", () => { global[k] = $(k).value.trim(); send({ event: "setGlobalSettings", context: uuid, payload: global }); }));
+  $("seconds").addEventListener("change", () => { settings.seconds = Number($("seconds").value); send({ event: "setSettings", context: uuid, payload: settings }); });
+}
+</script>
+</body></html>

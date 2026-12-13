@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Talmtijd
+Comment=Countdown voor technische nummers
+Exec=sh -c '. /etc/default/talmtijd; exec /opt/talmtijd/bin/kiosk.sh "http://localhost:8001/" master'
+Icon=talmtijd
+Terminal=false
+Categories=Utility;

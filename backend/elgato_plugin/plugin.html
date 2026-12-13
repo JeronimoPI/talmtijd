@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Talmtijd plugin</title></head>
+<body>
+<script>
+// Talmtijd Elgato plugin: commands via REST (X-API-Key), live feedback by polling /api/state on the local network.
+let sd = null, pluginUUID = null, global = {}, state = null, offset = 0, lastOk = 0;
+const contexts = {}; // context -> {action, settings}
+const A = (a) => a.split(".").pop();
+
+function send(obj) { if (sd && sd.readyState === 1) sd.send(JSON.stringify(obj)); }
+function base() { return `http://${global.host || "talmtijd.local"}:${global.port || 80}`; }
+function fmt(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60);
+  return m >= 1 ? `${m}:${String(s % 60).padStart(2, "0")}` : `${s}`;
+}
+function remaining() {
+  if (!state) return 0;
+  if (state.status !== "running") return state.remaining_ms;
+  return state.remaining_ms - ((Date.now() + offset) - state.server_ts);
+}
+async function command(command, seconds) {
+  try {
+    const r = await fetch(`${base()}/api/timer/command`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": global.apikey || "" },
+      body: JSON.stringify(seconds === undefined ? { command } : { command, seconds: Number(seconds) }) });
+    if (!r.ok) throw new Error(r.status);
+    state = await r.json();
+    return true;
+  } catch (e) { return false; }
+}
+async function poll() {
+  try {
+    const t0 = Date.now();
+    const r = await fetch(`${base()}/api/state`, { cache: "no-store" });
+    state = await r.json();
+    offset = state.server_ts - (t0 + (Date.now() - t0) / 2);
+    lastOk = Date.now();
+  } catch (e) { /* offline -> titles show OFFLINE */ }
+}
+function render() {
+  const online = Date.now() - lastOk < 3000;
+  for (const [ctx, c] of Object.entries(contexts)) {
+    const a = A(c.action);
+    let title = null;
+    if (!online) title = "OFFLINE";
+    else if (a === "time") title = fmt(remaining());
+    else if (a === "toggle") title = state && state.status === "running" ? "PAUZE" : "START";
+    else if (a === "blackout") title = state && state.blackout ? "TONEN" : "ZWART";
+    else if (a === "adjust") title = `${Number(c.settings.seconds || 10) > 0 ? "+" : ""}${c.settings.seconds || 10}s`;
+    else if (a === "preset") title = fmt((c.settings.seconds || 60) * 1000);
+    if (title !== null && title !== c.title) { c.title = title; send({ event: "setTitle", context: ctx, payload: { title, target: 0 } }); }
+  }
+}
+async function keyUp(ctx, action, settings) {
+  const a = A(action);
+  const map = { toggle: ["toggle"], reset: ["reset"], restart: ["restart"], stop: ["stop"], blackout: ["blackout_toggle"],
+    adjust: ["adjust", Number(settings.seconds || 10)], preset: ["select", Number(settings.seconds || 60)] };
+  if (!map[a]) return;
+  const ok = await command(...map[a]);
+  send({ event: ok ? "showOk" : "showAlert", context: ctx });
+}
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent) {
+  pluginUUID = uuid;
+  sd = new WebSocket("ws://127.0.0.1:" + port);
+  sd.onopen = () => { send({ event: registerEvent, uuid }); send({ event: "getGlobalSettings", context: uuid }); };
+  sd.onmessage = (evt) => {
+    const m = JSON.parse(evt.data), p = m.payload || {};
+    if (m.event === "didReceiveGlobalSettings") global = p.settings || {};
+    else if (m.event === "willAppear") contexts[m.context] = { action: m.action, settings: p.settings || {} };
+    else if (m.event === "willDisappear") delete contexts[m.context];
+    else if (m.event === "didReceiveSettings" && contexts[m.context]) contexts[m.context].settings = p.settings || {};
+    else if (m.event === "keyUp") keyUp(m.context, m.action, p.settings || {});
+  };
+  setInterval(poll, 500);
+  setInterval(render, 200);
+}
+</script>
+</body></html>
