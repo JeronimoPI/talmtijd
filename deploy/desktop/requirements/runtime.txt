@@ -1,0 +1,15 @@
+# Runtime packages bundled into the desktop app (same versions as the tested backend).
+# uvicorn without [standard]: HTTP = h11, WebSocket = websockets. httptools/uvloop/watchfiles are not bundled
+# (httptools >= 0.7 wheels need macOS 11, which would break the macOS 10.15 Intel target).
+fastapi==0.141.1
+starlette==1.10.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+uvicorn==0.25.0
+h11==0.16.0
+websockets==17.4
+python-dotenv==1.2.4
+python-multipart==0.0.34
+pillow==13.0.0
+streamdeck==0.10.0
+psutil==7.2.2

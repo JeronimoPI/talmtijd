@@ -11,7 +11,7 @@ mkdir -p "$DATA/uploads" "$DATA/logs"
 chown -R talmtijd:talmtijd "$DATA"
 
 python3 -m venv "$OPT/venv"
-"$OPT/venv/bin/pip" install --no-index --find-links "$OPT/wheels" -r "$OPT/requirements-pi.txt" -q
+"$OPT/venv/bin/pip" install --no-index --find-links "$OPT/wheels" -r "$OPT/requirements-pi.txt" -c "$OPT/constraints.txt" -q
 
 if [ ! -f "$OPT/backend/.env" ]; then  # kept on updates (configuration is preserved)
   cat > "$OPT/backend/.env" <<EOF

@@ -11,27 +11,28 @@ t0=$SECONDS
 rm -rf "$PKG" && mkdir -p "$OPT"/{backend,frontend,bin,wheels} "$PKG/DEBIAN" "$PKG/lib/systemd/system" "$PKG/etc/udev/rules.d" \
   "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/256x256/apps" "$PKG/etc/xdg/autostart" "$PKG/etc/default"
 
+echo "=== preflight ==="
+echo "commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)  host: $(uname -sm)  target: Raspberry Pi OS arm64, CPython 3.11/3.13"
+echo "python: $(command -v python3) $(python3 -V 2>&1)"
+python3 -c "import PIL" 2>/dev/null || { echo "ERROR: Pillow missing in the build-host Python (python3 -m pip install pillow==13.0.0)" >&2; exit 1; }
+command -v dpkg-deb >/dev/null || { echo "ERROR: dpkg-deb missing" >&2; exit 1; }
+bash deploy/desktop/lockfile.sh
+
 echo "=== frontend ==="
-if [[ ! -f frontend/build/index.html ]]; then (cd frontend && yarn install --frozen-lockfile && REACT_APP_BACKEND_URL= yarn build); fi
+if [[ ! -f frontend/build/index.html ]]; then (cd frontend && yarn install --frozen-lockfile --non-interactive && REACT_APP_BACKEND_URL= yarn build); fi
 python3 deploy/offline_assets.py frontend/build
 cp -r frontend/build/. "$OPT/frontend/"
 
 echo "=== backend ==="
 rsync -a --exclude tests --exclude __pycache__ --exclude .env --exclude '*.pyc' backend/ "$OPT/backend/"
-cat > "$OPT/requirements-pi.txt" <<'EOF'
-fastapi
-uvicorn[standard]
-python-dotenv
-python-multipart
-pillow
-streamdeck
-psutil
-websockets
-EOF
-echo "=== wheels for Raspberry Pi OS (CPython 3.11, aarch64) ==="
-python3 -m pip download --dest "$OPT/wheels" --only-binary=:all: --python-version 3.11 --implementation cp --abi cp311 \
-  --platform manylinux_2_17_aarch64 --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 --platform linux_aarch64 \
-  -r "$OPT/requirements-pi.txt"
+cp deploy/desktop/requirements/runtime.txt "$OPT/requirements-pi.txt"
+cp deploy/desktop/requirements/constraints.txt "$OPT/constraints.txt"
+echo "=== wheels for Raspberry Pi OS (CPython 3.11 Bookworm + 3.13 Trixie, aarch64, exact pins) ==="
+for PYV in 3.11 3.13; do
+  python3 -m pip download --disable-pip-version-check --dest "$OPT/wheels" --only-binary=:all: --python-version $PYV --implementation cp --abi "cp${PYV/./}" \
+    --platform manylinux_2_17_aarch64 --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 --platform linux_aarch64 \
+    -r "$OPT/requirements-pi.txt" -c "$OPT/constraints.txt"
+done
 # every native extension must be aarch64
 for so in $(cd "$OPT/wheels" && ls *.whl | grep -v -- '-none-any'); do
   [[ "$so" == *aarch64* ]] || { echo "non-arm64 wheel: $so"; exit 1; }

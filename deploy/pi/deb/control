@@ -4,7 +4,7 @@ Architecture: arm64
 Maintainer: Atletiek Events <info@atletiekevents.be>
 Section: misc
 Priority: optional
-Depends: python3 (>= 3.11), python3-venv, libhidapi-libusb0, chromium-browser | chromium, network-manager, nftables, avahi-daemon, avahi-utils, curl, x11-xserver-utils, unclutter
+Depends: python3 (>= 3.11), python3 (<< 3.14), python3-venv, libhidapi-libusb0, chromium-browser | chromium, network-manager, nftables, avahi-daemon, avahi-utils, curl, x11-xserver-utils, unclutter
 Description: Talmtijd countdown for athletics technical events (Master, Slave, Stream Deck, Hub)
  Offline countdown system: Master engine, display registry, browser displays and native
  Elgato Stream Deck USB/HID support. Runs fully on the local network without internet.

@@ -160,7 +160,7 @@ def start_server(port: int, ddir: Path, role: str):
     import uvicorn
     from server import app  # noqa: E402
 
-    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="info", ws="websockets"))
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="info", http="h11", ws="websockets", loop="asyncio"))
     threading.Thread(target=server.run, daemon=True).start()
     return server
 

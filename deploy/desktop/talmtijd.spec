@@ -29,7 +29,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hidden,
-    excludes=["motor", "pymongo", "tkinter"],
+    excludes=["motor", "pymongo", "tkinter", "httptools", "uvloop", "watchfiles"],  # h11 + websockets + asyncio only
 )
 pyz = PYZ(a.pure)
 icon = str(ROOT / "deploy" / "desktop" / ("talmtijd.icns" if IS_MAC else "talmtijd.ico"))
@@ -39,5 +39,5 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Talmtijd")
 if IS_MAC:
     app = BUNDLE(coll, name="Talmtijd.app", icon=icon if Path(icon).exists() else None,
                  bundle_identifier="be.atletiekevents.talmtijd",
-                 info_plist={"NSHighResolutionCapable": True, "LSUIElement": False,
+                 info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": os.environ.get("MACOSX_DEPLOYMENT_TARGET", "11.0"), "LSUIElement": False,
                              "NSLocalNetworkUsageDescription": "Talmtijd verbindt Master en schermen op het lokale netwerk."})
