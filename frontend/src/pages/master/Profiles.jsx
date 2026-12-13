@@ -10,6 +10,8 @@ import { BACKEND, api, assetUrl, errMsg } from "../../lib/api";
 import { FONT_STACKS, RESOLUTIONS } from "../../lib/time";
 import { useMaster } from "./MasterContext";
 import { LayoutEditor } from "./LayoutEditor";
+import { StreamStyles } from "./StreamStyles";
+import { LAYOUT_DEFAULTS, layoutOf } from "../../lib/layout";
 
 const LogoUpload = ({ label, value, onChange, testId }) => {
   const ref = useRef();
@@ -43,12 +45,50 @@ const StreamHint = ({ t }) => (
   </div>
 );
 
-const Preview = ({ profile, eventName }) => {
+const VIDEO_BG = { backgroundImage: "url('/stream-sample.jpg')", backgroundSize: "cover", backgroundPosition: "center" };
+const STEP = { time: 2, progress: 0.5 };
+
+// Selected element + size buttons + keyboard nudging for drag editing
+const DragBar = ({ profile, sel, setSel, set, t }) => {
+  const L = layoutOf(profile);
+  const resize = (d) => sel && set("layout", { ...L, [sel]: { ...L[sel], size: Math.max(0.5, Math.min(sel === "time" ? 100 : 40, +(L[sel].size + d * (STEP[sel] || 1)).toFixed(1))) } });
+  if (profile.layout_mode !== "custom") {
+    return <button type="button" data-testid="profile-preview-enable-drag" className="tt-btn tt-btn-light tt-btn-sm mt-3" onClick={() => set("layout_mode", "custom")}>{t("enableDrag")}</button>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 mt-3" data-testid="profile-preview-dragbar">
+      <span className="text-sm flex-1 min-w-[12rem]" data-testid="profile-preview-selected">{sel ? <><b>{t(`el_${sel}`)}</b> · {L[sel].x}% / {L[sel].y}% · {t("elSize")} {L[sel].size}</> : <span className="text-[#5A6E85]">{t("dragHint")}</span>}</span>
+      <button type="button" data-testid="profile-preview-size-down" disabled={!sel} className="tt-btn tt-btn-light tt-btn-sm !px-3" onClick={() => resize(-1)}>−</button>
+      <button type="button" data-testid="profile-preview-size-up" disabled={!sel} className="tt-btn tt-btn-light tt-btn-sm !px-3" onClick={() => resize(1)}>+</button>
+      <button type="button" data-testid="profile-preview-reset-selected" disabled={!sel} className="tt-btn tt-btn-light tt-btn-sm" onClick={() => set("layout", { ...L, [sel]: LAYOUT_DEFAULTS[sel] })}>{t("reset")}</button>
+      {sel && <button type="button" data-testid="profile-preview-deselect" className="tt-btn tt-btn-light tt-btn-sm" onClick={() => setSel(null)}>✕</button>}
+    </div>
+  );
+};
+
+const nudge = (e, profile, sel, set) => {
+  if (!sel || profile.layout_mode !== "custom") return;
+  const L = layoutOf(profile);
+  const d = e.shiftKey ? 5 : 0.5;
+  const mv = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
+  if (!mv) return;
+  e.preventDefault();
+  const el = L[sel];
+  set("layout", { ...L, [sel]: { ...el, x: Math.max(0, Math.min(100, el.x + mv[0])), y: Math.max(0, Math.min(100, el.y + mv[1])) } });
+};
+
+const Preview = ({ profile, eventName, set }) => {
   const { t } = useI18n();
   const [res, setRes] = useState("1920x1080");
   const [custom, setCustom] = useState("1600x400");
   const [sec, setSec] = useState(45);
   const [run, setRun] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [videoBg, setVideoBg] = useState(true);
+  const edit = profile.layout_mode === "custom" ? {
+    selected: sel, onSelect: setSel,
+    onMove: (k, x, y) => { const L = layoutOf(profile); set("layout", { ...L, [k]: { ...L[k], x, y } }); },
+  } : null;
   useNow(250);
   const ms = run ? Math.max(0, run.ms - (Date.now() - run.at)) : sec * 1000;
   if (run && ms === 0) setTimeout(() => setRun(null), 0);
@@ -64,10 +104,15 @@ const Preview = ({ profile, eventName }) => {
         {res === "custom" && <input className="tt-input !min-h-[40px] !w-32 font-mono" value={custom} onChange={(e) => setCustom(e.target.value)} />}
       </div>
       <div className="bg-[#0B1528]/5 rounded-xl p-3 flex items-center justify-center min-h-[200px]">
-        <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420, ...(profile.transparent_bg ? CHECKER : {}) }} className="shadow-2xl" data-testid="profile-preview-frame">
-          <CountdownView profile={profile} ms={ms} status={run ? "running" : "paused"} durationMs={60000} eventName={eventName}
+        <div style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? "100%" : "auto", height: w >= h ? "auto" : 420, maxHeight: 420, ...(profile.transparent_bg ? (videoBg ? VIDEO_BG : CHECKER) : {}) }}
+          className="shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#FF5E1A]" data-testid="profile-preview-frame" tabIndex={0} onKeyDown={(e) => nudge(e, profile, sel, set)}>
+          <CountdownView profile={profile} ms={ms} status={run ? "running" : "paused"} durationMs={60000} eventName={eventName} edit={edit}
             logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="profile-preview-clock" />
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <DragBar profile={profile} sel={sel} setSel={setSel} set={set} t={t} />
+        {profile.transparent_bg && <button type="button" data-testid="profile-preview-bg-toggle" className="tt-btn tt-btn-light tt-btn-sm mt-3" onClick={() => setVideoBg(!videoBg)}>{videoBg ? t("bgChecker") : t("bgVideo")}</button>}
       </div>
       <div className="mt-4">
         <div className="flex items-center gap-2 mb-2">
@@ -80,7 +125,7 @@ const Preview = ({ profile, eventName }) => {
   );
 };
 
-const Editor = ({ p, set }) => {
+const Editor = ({ p, set, setMany }) => {
   const { t } = useI18n();
   const num = (k) => (v) => set(k, Number(v));
   return (
@@ -133,6 +178,7 @@ const Editor = ({ p, set }) => {
           </div>
         )}
       </Section>
+      <StreamStyles p={p} set={set} setMany={setMany} />
       <LayoutEditor p={p} set={set} />
     </div>
   );
@@ -152,6 +198,7 @@ export default function Profiles() {
   }, [profiles, selId]);
 
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const setMany = (v) => setDraft((d) => ({ ...d, ...v }));
   const save = async () => {
     try { await api.put(`/profiles/${draft.id}`, draft); await loadProfiles(); toast.success(t("saved")); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -190,9 +237,9 @@ export default function Profiles() {
               <button data-testid="profile-default-button" className="tt-btn tt-btn-light" disabled={draft.id === settings?.default_profile_id} onClick={makeDefault}><Star className="w-4 h-4" />{t("makeDefault")}</button>
               <button data-testid="profile-delete-button" className="tt-btn tt-btn-light" disabled={draft.id === settings?.default_profile_id} onClick={remove}><Trash2 className="w-4 h-4 text-red-600" /></button>
             </div>
-            <Editor p={draft} set={set} />
+            <Editor p={draft} set={set} setMany={setMany} />
           </div>
-          <div><Preview profile={draft} eventName={settings?.event_name} /></div>
+          <div><Preview profile={draft} eventName={settings?.event_name} set={set} /></div>
         </div>
       )}
     </div>

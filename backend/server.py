@@ -90,6 +90,7 @@ PROFILE_DEFAULTS = {
     "blink_warning": False, "blink_end": False, "yellow_flag": False, "end_behavior": "hold",
     "end_text": "TIJD", "show_progress": False, "layout_mode": "auto", "layout": {},
     "transparent_bg": False, "text_shadow": False,
+    "box_enabled": False, "box_color": "#0B1528", "box_opacity": 80, "box_radius": 12, "box_text_too": False, "box_border": "",
 }
 
 SEED_PROFILES = [
