@@ -1,0 +1,17 @@
+{
+  "summary": "Frontend-only retest of the iteration 9 fixes on /master/profiles (PIN 1234, 1920x1080, NL). All 5 fixes PASS. FIX1: in Jury (auto layout, title 'JURY'), turning on box_enabled alone leaves display-title transparent. Adding box_text_too gives display-title bg rgba(11,21,40,0.8), inline-block, radius and padding, and display-event-name is also boxed (opacity 1). FIX2: in Livestream (custom), focus was first put on the name input. After clicking the time element, document.activeElement is profile-preview-frame straight away, with no Tab needed. ArrowRight went 88->88.5 and Shift+ArrowDown went 86->91. After pointer-dragging the event element, the frame is focused; ArrowLeft gave -0.5 and Shift+ArrowUp gave -5. FIX3: on Staand at 1920x1080 (rotated) after enable-drag, Shift+ArrowRight moved the element visually right (+36.7px x, y unchanged). Shift+ArrowDown moved it visually down (+20.6px y). Left and Up return it exactly. A pointer drag of 30px right moved it 29.3px right, so keys and drag agree. FIX4: all 5 stream-theme cards have the same card top (2130.3), thumbnail top (2144.3) and height (140), even though the Minimaal label wraps to 2 lines. FIX5: the NL dragHint reads 'Pijltjes = verschuiven (Shift = grotere stappen)'. No page errors. Nothing was saved: the drafts were only edited in the UI, and GET /api/profiles before and after is identical for all 7 profiles.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "nudge() does not round to 0.5 or snap, so values stay on the 0.5 grid only because the steps are 0.5 or 5. This is fine as long as the step sizes stay the same.",
+    "Unsaved draft edits are silently discarded when switching profile tabs. Consider an unsaved-changes warning (optional UX improvement)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "None. No profile was saved; the profiles were verified identical to before by API diff.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Profiles preview drag and keyboard nudging, the rotated portrait mapping, the auto-layout title box and the stream-style cards are all verified. Profile ids: atleet, jury, publiek, compact, led, staand, livestream. Use draft edits without Save to avoid having to restore data."
+}

@@ -39,6 +39,7 @@
 - CI: macOS matrix macos-15 (arm64) + macos-15-intel (x86_64), arch verified with lipo, artifacts Talmtijd-macOS-<arch>.dmg. NOT pushed/run (needs Save to GitHub + GitHub connection).
 - Profiles: custom layout mode (x/y/size per element: time, title, event, logo, club logo, progress + width) in `lib/layout.js`/`LayoutEditor.jsx`; smooth rAF progress bar (`ProgressBar.jsx`); transparent background + text shadow (seed profile `livestream`, OBS URL /screen?name=Livestream), body transparent on /screen.
 - Tests: iterations 5–8 all pass (tests/test_offline_network_groups.py etc.).
+- Drag-in-preview (custom layout: pointer drag with grab offset, centre snapping guides, select + −/+ size, arrow nudge incl. rotated portrait) and Livestream styles (box_enabled/color/opacity/radius/text_too/border; 5 presets glass/orange/white/scoreboard/minimal in StreamStyles.jsx; local sample image public/stream-sample.jpg). Iterations 9–10 pass.
 
 ## Implemented (2026-12-12) – Phase 2 part 1 (v1.1.0)
 - Multi-Master discovery: UDP beacon (port 41234) per Master, peer list, `/api/discovery/masters`, duplicate-ID flag; client setup lists Masters + subnet scan; pairing by Master-ID with unpair/re-pair warning; display auto re-finds its paired Master on a new IP.
