@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useEffect, useRef } from "react";
 import { CountdownView } from "../../components/CountdownView";
 import { useNow } from "../../hooks/useSyncSocket";
@@ -26,11 +27,13 @@ const useCornerTaps = (enabled, onExit) => {
 export const LiveView = ({ onExit }) => {
   const { state, settings, profiles, sock } = useMaster();
   const now = useNow(100);
+  const corner = settings?.live_corner && settings.live_corner !== "off";
   const screenWant = settings?.live_screen || "";
   const exitKey = (settings?.live_exit_key || "").toLowerCase();
   const tap = useCornerTaps(settings?.live_touch_exit !== false, onExit);
 
   useEffect(() => {
+    toast.dismiss();
     enterFullscreen(screenWant);
     const key = (e) => { if (e.key === "Escape" || (exitKey && e.key.toLowerCase() === exitKey)) onExit(); };
     const fs = () => { if (!document.fullscreenElement && fs.was) onExit(); fs.was = !!document.fullscreenElement; };
@@ -53,7 +56,7 @@ export const LiveView = ({ onExit }) => {
       className={`fixed inset-0 z-[100] bg-black select-none ${settings?.live_hide_cursor !== false ? "tt-nocursor" : ""}`}>
       {profile && state && (
         <CountdownView profile={profile} ms={ms} status={state.status} durationMs={state.duration_ms} blackout={state.blackout}
-          eventName={settings?.event_name} logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="live-countdown-clock" />
+          eventName={corner ? undefined : settings?.event_name} logoSrc={assetUrl(BACKEND, profile.logo_url) || "/logo.png"} clubLogoSrc={assetUrl(BACKEND, profile.club_logo_url)} testId="live-countdown-clock" />
       )}
       {profile && <LiveCorner corner={settings?.live_corner} eventName={settings?.event_name}
         logo={assetUrl(BACKEND, profile.club_logo_url) || assetUrl(BACKEND, profile.logo_url) || "/logo.png"} />}

@@ -1,0 +1,28 @@
+{
+  "summary": "Tested the LIVE monitor picker and the LIVE corner badge. Backend: 9/9 pytest pass. PUT /api/settings accepts every allowed live_corner value (off/top-left/top-right/bottom-left/bottom-right) and the value is saved; 'middle' returns 422; live_screen accepts and saves 160 chars, and 161 chars returns 422; an empty string clears it; PUT without auth returns 401. Frontend (headless Chromium, getScreenDetails is available): Lokaal scherm shows settings-live-screen-select, settings-live-screen-find-button and settings-live-corner-select with 5 Dutch options. Clicking 'Monitoren opzoeken' shows the toast 'Geen toestemming voor monitorbeheer' with no crash and no page errors. Choosing top-right and saving gives GET /api/settings live_corner 'top-right' and live_screen '', and the value survives a reload. The LIVE test button opens live-view with live-corner top-right (x≈1374, y≈32 at 1920 wide), live-corner-logo (/logo.png fallback, loaded) and live-corner-event 'Hoogspringen'. ESC exits, and the timer state (status, duration, blackout, seq) is unchanged. Corner off gives no live-corner element; bottom-left and bottom-right are placed correctly. A saved live_screen key (set through the API) shows in the select after reload and is kept when other fields are saved. LIVE with a saved key that matches no monitor still opens, and ESC still exits. Stream Deck page loads. Issue found: with corner top-left, the badge covers CountdownView's own event-name label in the top-left (half hidden), and the event name appears twice on screen for every corner.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LiveCorner + CountdownView", "issue": "With live_corner='top-left', the badge (z-101 at top 3vmin / left 3vmin) sits on top of CountdownView's top-left eventName label, which shows half-hidden behind the badge. For any corner that is not off, the event name is shown twice (clock label + badge).", "selector": "[data-testid='live-corner']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "LIVE view", "issues": ["The sonner toast ('Opgeslagen') shows on top of the fullscreen LIVE view if LIVE opens right after a save. Cosmetic."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter13_live_screen_corner.py", "/app/test_reports/pytest/pytest_iter13.xml"],
+  "action_items": [
+    "In LiveView, do not pass eventName to CountdownView when settings.live_corner is not off (or at least when it is 'top-left'), so the clock label is not covered or duplicated. The alternative is to move the clock's event label when the badge is in the same corner."
+  ],
+  "critical_code_review_comments": [
+    "Real monitor listing and fullscreen on a chosen monitor could not be checked headless: the permission is denied, and Playwright does not support granting 'window-management'. Selecting from a real list of found monitors was not tested; only a saved value set through the API was checked.",
+    "enterFullscreen awaits getScreenDetails before calling requestFullscreen. On real Chrome this async gap can use up the user-activation window, so fullscreen may be rejected and fail silently (caught). Consider calling getScreenDetails earlier (on picker load or mount) and caching the result, so requestFullscreen runs synchronously inside the click.",
+    "screenKey includes left/top coordinates. If the monitor arrangement changes, the saved key no longer matches and LIVE silently falls back to the current monitor. This is acceptable, but a hint in the UI would help."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter13_live_screen_corner.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "~95% (all requested checks pass; 1 overlap bug at top-left)"},
+  "seed_data_creation": "None. live_screen and live_corner were originally null and were restored to '' and 'off' (same behaviour).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login with PIN 1234 at /login (master-pin-input, master-pin-submit-button); token is in localStorage tt_token. Settings tab: nav-settings-tab. Headless Chromium exposes getScreenDetails but the permission is denied, so the find button only shows a toast. Timer state comes from GET /api/state."
+}

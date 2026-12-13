@@ -59,3 +59,9 @@
 - Stream Deck page: connection panel (USB / Hub / Elgato plugin / Companion Satellite), FIND STREAM DECKS, honest diagnosis, plugin download, Satellite toggle; key actions LIVE aan/uit/wissel.
 - Feature 1: `deploy/pi/build_deb.sh` → talmtijd_<ver>_arm64.deb (bundled aarch64 cp311 wheels, offline venv in postinst, systemd units, udev, desktop launcher + autostart, /etc/default/talmtijd). CI job `raspberry-pi` + Windows selftest + tag release job.
 - Tests: iteration_11/12 pass. NOT verified: real Pi 4/5 install, real Stream Deck hardware, GitHub Actions run (connector write failed earlier), OS-level fullscreen when LIVE is triggered by Stream Deck (no user gesture → fills window; kiosk mode is already fullscreen), monitor selection (uses the monitor the window is on).
+
+## 2026-12-13 – Hardware test plan, LIVE monitor choice, LIVE corner badge
+- `docs/HARDWARE_TEST.md`: step-by-step checklist (Pi .deb install, startup screen, Stream Deck USB incl. hotplug, LIVE, monitor choice, persistence, offline, uninstall) + results table.
+- LIVE monitor choice: Settings → Lokaal scherm → "Monitoren opzoeken" (Window Management API, Chromium/Edge; permission prompt once) → `live_screen`; LIVE does requestFullscreen({screen}). Empty/unsupported/unplugged = current monitor.
+- LIVE corner badge: `live_corner` off|top-left|top-right|bottom-left|bottom-right; profile club logo (fallback logo) + event name; clock's own event label hidden when the badge is on. Toasts dismissed when entering LIVE.
+- Tests: iteration_13 pass (overlap fix verified by screenshot). Real 2-monitor behaviour unverified (headless).
