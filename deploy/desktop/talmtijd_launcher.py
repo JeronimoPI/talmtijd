@@ -45,6 +45,36 @@ def bundle_dir() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def expose_bundled_libs():
+    """Frozen macOS app: let ctypes.util.find_library (Stream Deck -> libhidapi.dylib) see the libraries inside the bundle."""
+    if SYSTEM == "Darwin" and getattr(sys, "frozen", False):
+        paths = [str(bundle_dir()), str(Path(sys.executable).parent)]
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(paths + [os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "/usr/local/lib:/usr/lib")])
+
+
+def selftest(port: int, ddir: Path) -> int:
+    """CI check of a built app: HID library loads (Stream Deck support) and the server answers /api/health."""
+    ok = True
+    try:
+        from StreamDeck.DeviceManager import DeviceManager
+        decks = DeviceManager().enumerate()
+        print(f"selftest: hidapi loaded, {len(decks)} Stream Deck(s) attached")
+    except Exception as exc:  # noqa: BLE001 - report any probe failure
+        print(f"selftest: FAILED to load hidapi: {exc!r}")
+        ok = False
+    start_server(port, ddir, "master")
+    for _ in range(150):
+        if healthy(port):
+            print(f"selftest: server healthy on port {port}")
+            break
+        time.sleep(0.1)
+    else:
+        print("selftest: FAILED server did not start")
+        ok = False
+    print("selftest:", "OK" if ok else "FAILED")
+    return 0 if ok else 1
+
+
 def static_dir() -> Path:
     b = bundle_dir()
     for cand in (b / "frontend", b / "frontend" / "build"):
@@ -173,7 +203,13 @@ def main():
     ap.add_argument("--install-autostart", action="store_true")
     ap.add_argument("--remove-autostart", action="store_true")
     ap.add_argument("--reset-role", action="store_true")
+    ap.add_argument("--selftest", action="store_true", help="check bundled libraries + server start, then exit")
     a = ap.parse_args()
+    expose_bundled_libs()
+    if a.selftest:
+        tmp = Path(os.environ.get("TALMTIJD_SELFTEST_DIR") or (Path.home() / ".talmtijd-selftest"))
+        tmp.mkdir(parents=True, exist_ok=True)
+        sys.exit(selftest(a.port, tmp))
     ddir = data_dir()
 
     if a.install_autostart or a.remove_autostart:

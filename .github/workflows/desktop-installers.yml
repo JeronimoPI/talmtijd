@@ -5,9 +5,16 @@ on:
   push:
     tags: ["v*"]
 
+env:
+  HIDAPI_VERSION: "0.14.0"
+  HOMEBREW_NO_AUTO_UPDATE: "1"          # nothing in this workflow needs Homebrew; never upgrade/compile brew formulae
+  HOMEBREW_NO_INSTALL_UPGRADE: "1"
+  HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,44 +23,85 @@ jobs:
         with: { python-version: "3.11" }
       - run: npm install -g yarn
       - run: choco install innosetup -y
+        timeout-minutes: 10
       - run: ./deploy/desktop/build_windows.ps1
         shell: pwsh
+        timeout-minutes: 20
       - uses: actions/upload-artifact@v4
         with:
           name: Talmtijd-Windows
           path: deploy/desktop/Output/Talmtijd-Setup.exe
 
-  # macos-14 images were retired; standard (free) macOS 15 runners: Apple Silicon and Intel
+  # Standard (free) macOS 15 runners. Both architectures build hidapi natively with the runner's preinstalled
+  # CMake (seconds, no Homebrew) and cache the result per architecture/deployment target.
   macos:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-15          # Apple Silicon
             arch: arm64
-          - runner: macos-15-intel
+            deployment_target: "11.0"
+          - runner: macos-15-intel    # Intel
             arch: x86_64
+            deployment_target: "10.15"
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment_target }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "20" }
+        with:
+          node-version: "20"
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - run: npm install -g yarn
-      - name: Runner architecture
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: deploy/desktop/build_macos.sh
+      - name: Toolchain
+        timeout-minutes: 3
         run: |
+          npm install -g yarn
           echo "runner: $(uname -m)  python: $(python3 -c 'import platform;print(platform.machine())')"
-          test "$(uname -m)" = "${{ matrix.arch }}"
-      - run: bash deploy/desktop/build_macos.sh
-      - name: Verify app architecture
+          test "$(uname -m)" = "$ARCH"
+          command -v cmake && cmake --version | head -1 || echo "no preinstalled cmake (build script falls back to the cmake wheel)"
+      - name: Yarn cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Yarn
+          key: yarn-${{ matrix.arch }}-${{ hashFiles('frontend/yarn.lock') }}
+          restore-keys: yarn-${{ matrix.arch }}-
+      - name: hidapi cache
+        uses: actions/cache@v4
+        with:
+          path: deploy/desktop/lib/libhidapi.dylib
+          key: hidapi-${{ env.HIDAPI_VERSION }}-${{ matrix.arch }}-macos${{ matrix.deployment_target }}-v1
+      - name: Build app and dmg
+        timeout-minutes: 15
+        run: bash deploy/desktop/build_macos.sh
+      - name: Verify architecture and bundled libraries
+        timeout-minutes: 3
         run: |
           BIN=dist/Talmtijd.app/Contents/MacOS/Talmtijd
           file "$BIN"
-          lipo -archs "$BIN" | tr ' ' '\n' | grep -qx "${{ matrix.arch }}"
-          lipo -archs deploy/desktop/lib/libhidapi.dylib | tr ' ' '\n' | grep -qx "${{ matrix.arch }}"
+          lipo -archs "$BIN" | tr ' ' '\n' | grep -qx "$ARCH"
+          HID="$(find dist/Talmtijd.app -name libhidapi.dylib | head -1)"
+          echo "bundled: $HID"; otool -L "$HID"
+          lipo -archs "$HID" | tr ' ' '\n' | grep -qx "$ARCH"
           hdiutil imageinfo dist/Talmtijd.dmg >/dev/null
-          mv dist/Talmtijd.dmg "dist/Talmtijd-macOS-${{ matrix.arch }}.dmg"
+      - name: Startup test (installed from the dmg, without Homebrew on the path)
+        timeout-minutes: 3
+        run: |
+          MNT="$(mktemp -d)"
+          hdiutil attach dist/Talmtijd.dmg -nobrowse -readonly -mountpoint "$MNT"
+          cp -R "$MNT/Talmtijd.app" "$RUNNER_TEMP/"
+          hdiutil detach "$MNT"
+          env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin TALMTIJD_SELFTEST_DIR="$RUNNER_TEMP/selftest" \
+            "$RUNNER_TEMP/Talmtijd.app/Contents/MacOS/Talmtijd" --selftest --port 8765
+      - name: Rename dmg
+        run: mv dist/Talmtijd.dmg "dist/Talmtijd-macOS-${ARCH}.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: Talmtijd-macOS-${{ matrix.arch }}

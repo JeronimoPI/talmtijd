@@ -99,6 +99,7 @@ De desktop-app bevat Master én Client, zonder MongoDB (gegevens in één JSON-b
 - **macOS**: `Talmtijd-macOS-arm64.dmg` (Apple Silicon) of `Talmtijd-macOS-x86_64.dmg` (Intel) → sleep naar Programma's. Niet-ondertekend: eerste keer rechtsklik → Open. Data: `~/Library/Application Support/Talmtijd`.
 - Bij eerste start kies je Master of Client in het venster. Master opent als app-venster; Client start daarna altijd schermvullend (kiosk). Rol opnieuw kiezen: snelkoppeling "rol opnieuw kiezen" of `Talmtijd --reset-role`.
 - Opties: `--kiosk`, `--no-browser`, `--port 8001`, `--install-autostart`, `--remove-autostart`.
+- Bouwen (GitHub Actions, gratis runners): Windows + macOS Apple Silicon (`macos-15`) + macOS Intel (`macos-15-intel`). Op macOS wordt hidapi in enkele seconden gebouwd met de al aanwezige CMake (geen Homebrew; anders de kant-en-klare `cmake`-wheel) en per architectuur gecachet. De build controleert de architectuur, dat alle meegeleverde bibliotheken in de app zitten, en start de app uit de dmg (`Talmtijd --selftest`: hidapi laadt + server gezond). Eindgebruikers hoeven niets te installeren.
 - Vereist Google Chrome of Microsoft Edge (Edge staat standaard op Windows). Stream Deck via USB werkt zonder Elgato-software (hidapi wordt meegeleverd). Sluit de Elgato-app af als die het apparaat bezet houdt.
 - **Bouwen**: GitHub Actions-workflow `.github/workflows/desktop-installers.yml` (handmatig starten of tag `v*`) levert beide installers; lokaal met `deploy/desktop/build_windows.ps1` of `deploy/desktop/build_macos.sh`.
 

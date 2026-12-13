@@ -17,7 +17,7 @@ if libdir.exists():
     binaries += [(str(p), ".") for p in libdir.iterdir() if p.suffix in (".dll", ".dylib")]
 
 hidden = [
-    "server", "filestore", "discovery", "diagnostics", "streamdeck_service",
+    "server", "filestore", "discovery", "diagnostics", "streamdeck_service", "registry", "network", "updates",
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl",
     "uvicorn.protocols.websockets.auto", "uvicorn.protocols.websockets.websockets_impl", "uvicorn.lifespan.on",
     "StreamDeck.Transport.LibUSBHIDAPI", "multipart", "psutil",
