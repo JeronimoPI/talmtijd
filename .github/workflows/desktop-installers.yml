@@ -112,6 +112,7 @@ jobs:
           path: deploy/desktop/lib/libhidapi.dylib
           key: hidapi-${{ env.HIDAPI_VERSION }}-${{ matrix.arch }}-macos${{ matrix.deployment_target }}-v2
       - name: Build app and dmg (log in build.log)
+        shell: bash   # -eo pipefail: a failing build is not hidden by tee
         timeout-minutes: 18
         run: bash deploy/desktop/build_macos.sh 2>&1 | tee build.log
       - name: Verify architecture and bundled libraries
@@ -127,6 +128,7 @@ jobs:
           ! find dist/Talmtijd.app -iname '*httptools*' -o -iname '*uvloop*' | grep .
           hdiutil imageinfo dist/Talmtijd.dmg >/dev/null
       - name: Startup test (installed from the dmg, without Homebrew on the path)
+        shell: bash   # -eo pipefail: a failing build is not hidden by tee
         timeout-minutes: 3
         run: |
           MNT="$(mktemp -d)"
@@ -167,6 +169,7 @@ jobs:
           python3 -m pip install --only-binary=:all: pillow==13.0.0
           python3 -c "import PIL; print('Pillow', PIL.__version__)"
       - name: Build talmtijd_<version>_arm64.deb (log in build.log)
+        shell: bash   # -eo pipefail: a failing build is not hidden by tee
         timeout-minutes: 15
         run: bash deploy/pi/build_deb.sh 2>&1 | tee build.log
       - name: Verify package

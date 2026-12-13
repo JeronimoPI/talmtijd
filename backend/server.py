@@ -1245,10 +1245,13 @@ if STATIC_DIR and Path(STATIC_DIR).is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str):
-        f = Path(STATIC_DIR) / path
-        if path and f.is_file():
+        root = Path(STATIC_DIR).resolve()
+        f = (root / path).resolve()
+        if path and f.is_file() and root in f.parents:
             return FileResponse(f)
-        return FileResponse(Path(STATIC_DIR) / "index.html")
+        if not (root / "index.html").is_file():
+            return PlainTextResponse("Talmtijd frontend not found (index.html missing in STATIC_DIR)", status_code=404)
+        return FileResponse(root / "index.html")
 
 sd: Optional[StreamDeckService] = None
 discovery: Optional[Discovery] = None

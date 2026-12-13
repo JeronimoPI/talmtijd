@@ -19,7 +19,7 @@ command -v dpkg-deb >/dev/null || { echo "ERROR: dpkg-deb missing" >&2; exit 1; 
 bash deploy/desktop/lockfile.sh
 
 echo "=== frontend ==="
-if [[ ! -f frontend/build/index.html ]]; then (cd frontend && yarn install --frozen-lockfile --non-interactive && REACT_APP_BACKEND_URL= yarn build); fi
+if [[ "${SKIP_FRONTEND:-0}" != 1 || ! -f frontend/build/index.html ]]; then (cd frontend && yarn install --frozen-lockfile --non-interactive && REACT_APP_BACKEND_URL= yarn build); fi
 python3 deploy/offline_assets.py frontend/build
 cp -r frontend/build/. "$OPT/frontend/"
 

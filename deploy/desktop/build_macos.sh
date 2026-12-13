@@ -17,7 +17,7 @@ step() { echo; echo "=== $1 ($((SECONDS - t0))s) ==="; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 ver_gt() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" && "$1" != "$2" ]]; }
 # minimum macOS of a Mach-O file (LC_BUILD_VERSION minos or LC_VERSION_MIN_MACOSX version), highest over its slices
-macho_minos() { otool -l "$1" 2>/dev/null | awk '/LC_BUILD_VERSION/{b=1} /LC_VERSION_MIN_MACOSX/{m=1} b&&/minos/{print $2;b=0} m&&/ version/{print $2;m=0}' | sort -V | tail -1; }
+macho_minos() { otool -arch "$ARCH" -l "$1" 2>/dev/null | awk '/LC_BUILD_VERSION/{b=1} /LC_VERSION_MIN_MACOSX/{m=1} b&&/minos/{print $2;b=0} m&&/ version/{print $2;m=0}' | sort -V | tail -1; }
 
 step "0/5 Preflight"
 echo "commit:            $(git rev-parse HEAD 2>/dev/null || echo unknown) ($(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo ?))"

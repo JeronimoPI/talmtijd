@@ -9,4 +9,4 @@ if [[ ! -f "$LOCK" && -f "$COPY" ]]; then cp "$COPY" "$LOCK"; echo "lockfile:   
 if [[ -f "$COPY" ]] && ! cmp -s "$LOCK" "$COPY"; then
   echo "ERROR: $LOCK differs from $COPY. After changing dependencies run: cp $LOCK $COPY" >&2; exit 1
 fi
-echo "lockfile:          $LOCK ok (sha256 $(shasum -a 256 "$LOCK" 2>/dev/null | cut -c1-16 || sha256sum "$LOCK" | cut -c1-16))"
+echo "lockfile:          $LOCK ok (sha256 $( (shasum -a 256 "$LOCK" 2>/dev/null || sha256sum "$LOCK") | cut -c1-16))"

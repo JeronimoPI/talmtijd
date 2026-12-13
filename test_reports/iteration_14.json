@@ -1,0 +1,42 @@
+{
+  "summary": "Tested the Talmtijd build fixes on Linux. (1) Desktop launcher on localhost:8790 (uvicorn h11, websockets, asyncio, file storage): 12/12 pytest pass. Covered: health; login with PIN 1234 and with a wrong PIN; /, /screen and /login served; timer start/pause/reset over REST plus GET /api/state; 401 without a token; WS /api/ws/control gets the state, answers ping with pong and pushes a running state after start; a bad token gets 'unauthorized'; /api/ws/display sends use_screen; registry flow: POST /api/screens/announce, the screen shows as pending, a WS /api/ws/screen message, approve, assign to this Master, then the screen receives the master and a running state. UI on the launcher: login, Master role, Start (pill LOOPT) and Reset (GESTOPT), the local LIVE button opens live-view, and /screen registration shows a short code. No page errors. httptools is not installed in this container, and the launcher log has no warnings. (2) lockfile.sh: passes with the existing lock; after deleting frontend/yarn.lock it restores an identical copy from deploy/locks; in a temp clone it detects a changed copy (exit 1) and fails when neither file exists (exit 1). Originals checked identical afterwards. (3) pip download for macosx_10_15_x86_64 cp311: 24 wheels, no httptools or uvloop. A Python Mach-O parser over all wheels: pillow 10.10, psutil 10.9, pydantic_core 10.12, websockets 10.9. The PyInstaller universal2 bootloader is x86_64 10.13 and arm64 11.0; that is fine because otool checks only the host slice and PyInstaller thins to the target arch. macosx_11_0_arm64: everything <= 11.0. win_amd64 also resolves. (4) bash -n passes on build_macos.sh, lockfile.sh, build_deb.sh and postinst. The hidapi configure has CMAKE_POLICY_VERSION_MINIMUM=3.5, CMAKE_OSX_ARCHITECTURES, CMAKE_OSX_DEPLOYMENT_TARGET, BUILD_SHARED_LIBS=ON and CMAKE_INSTALL_NAME_DIR=@rpath. The workflow YAML parses, and the Pi job installs pillow==13.0.0 before build_deb.sh. (5) build_deb.sh ran twice (with an existing build: 16s; after deleting frontend/build, including a frozen-lockfile yarn install and build: 33s). Output: dist/talmtijd_1.2.0_arm64.deb, Architecture arm64, 3 cp311 and 3 cp313 aarch64 wheels plus abi3/none-any, udev rule, constraints.txt, requirements-pi.txt, icon; no httptools or uvloop. An offline pip dry-run from the bundled wheels resolves all 19 packages for cp311 and cp313. dist and frontend/build were deleted afterwards. (6) Preview regression: login, Control Start/Pause/Reset (LOOPT, GEPAUZEERD, GESTOPT), LIVE button -> POST /api/local-display/live 200 with toast; LIVE was set back off. One real issue found in the workflow (pipefail, see action_items).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /{path} (spa fallback in server.py, STATIC_DIR)", "issue": "Returns a raw 500 'Internal Server Error' (RuntimeError: File at path .../index.html does not exist) when the static dir exists but index.html is missing, e.g. a launcher run from source after frontend/build is deleted. Not seen in packaged apps; it would be better to return 404 or a readable message."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter14_desktop_launcher_h11.py",
+    "/app/tests/macho_minos_scan.py",
+    "/app/test_reports/pytest/iter14_launcher.xml"
+  ],
+  "action_items": [
+    "MEDIUM (real bug in .github/workflows/desktop-installers.yml): the steps 'Build app and dmg', 'Startup test (installed from the dmg...)' and 'Build talmtijd_<version>_arm64.deb' run `bash ... 2>&1 | tee build.log` with no `shell:` key. GitHub's default shell there is `bash -e {0}` without pipefail, so tee's exit code 0 hides a failing build or selftest: the build step shows green and the failure only appears in a later step. That is misleading, and a failing selftest in the startup-test step can pass silently. Fix: add `shell: bash` (which runs `bash --noprofile --norc -eo pipefail {0}`) to these steps, or prefix with `set -o pipefail;`.",
+    "LOW: deploy/desktop/lockfile.sh line 12 `shasum ... 2>/dev/null | cut -c1-16 || sha256sum ...`: the `||` checks cut's exit status, not shasum's, so the sha256sum fallback never runs and the hash prints empty on hosts without shasum. Cosmetic only. Use `(shasum -a 256 \"$LOCK\" 2>/dev/null || sha256sum \"$LOCK\") | cut -c1-16`.",
+    "LOW: build_windows.ps1 runs `python -m pip check` without a $LASTEXITCODE check, so dependency conflicts do not fail the build (macOS fails on them via set -e).",
+    "LOW: build_deb.sh skips the frontend build when frontend/build/index.html already exists, so a local run can package a stale build (CI checkouts are clean, so this only affects local builds).",
+    "INFO: the preview registry still has 7 offline 'TEST_rl' screens left by earlier iterations (not created in this run). Consider removing them by their ids."
+  ],
+  "critical_code_review_comments": [
+    "Workflow tee steps have no pipefail (see action_items). This is the only issue that changes CI results.",
+    "macho_minos uses `otool -l`, which only shows the host slice of fat binaries. That is fine for native builds and is what keeps the universal2 Python and PyInstaller bootloader (arm64 slice minos 11.0) from tripping the 10.15 check on Intel. It is worth a comment in the script so nobody switches it to `-arch all`.",
+    "frontend/yarn.lock is not tracked in git here (git status shows ??) and is not gitignored, so deploy/locks/frontend-yarn-lock.txt plus lockfile.sh is the right workaround. Remember to `cp frontend/yarn.lock deploy/locks/frontend-yarn-lock.txt` after any dependency change, or every build fails.",
+    "The pins resolve for macosx_10_15_x86_64, macosx_11_0_arm64, win_amd64 and linux aarch64 cp311/cp313 with no extra or missing packages."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter14_desktop_launcher_h11.py (new)",
+    "/app/tests/macho_minos_scan.py (new, Mach-O minos scanner for downloaded wheels)"
+  ],
+  "success_rate": {"backend": "100% (12/12 launcher tests; lockfile, pip-download and deb checks all pass)", "frontend": "100% (preview and launcher UI flows)"},
+  "seed_data_creation": "None kept. Launcher registry screens TEST_launcher_screen and TEST_ui_launcher_screen were deleted by id. The timer was reset and LIVE set to off on both servers. /app/dist and /app/frontend/build were deleted (frontend/build existed before this run and was deleted as requested, so the launcher on 8790 now returns 500 for frontend routes until it is rebuilt). Temp wheel dirs were removed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Launcher runs on localhost:8790 (HOME=/tmp/lhome, cd /app/deploy/desktop; python3 talmtijd_launcher.py --no-browser --port 8790). It serves /app/frontend/build, so run `cd frontend && REACT_APP_BACKEND_URL= yarn build` before UI tests and delete it afterwards. Regression: `cd /app/backend && python -m pytest tests/test_iter14_desktop_launcher_h11.py -p no:xdist -o addopts=''`. Wheel minos check: `python3 tests/macho_minos_scan.py <wheel_dir> 10.15`. For an offline dry-run of the Pi wheels, pass --platform manylinux_2_28_aarch64 and manylinux_2_17_aarch64 explicitly. This container's host is aarch64. Not testable here: macOS/Windows runners, hidapi CMake build, PyInstaller bundle, physical Stream Deck.",
+  "rca of the issue": "Customer case (GitHub run 49108153304, commit 59c41374): I could not rerun it because there are no macOS runners here. (a) macOS: CMake 4.x refuses hidapi 0.14's cmake_minimum_required < 3.5. Mitigated with -DCMAKE_POLICY_VERSION_MINIMUM=3.5 plus a fallback to the pinned cmake 3.31.6 wheel; verified statically. (b) Raspberry Pi: the build_deb.sh icon step imports PIL, which the setup-python host lacked. The workflow now installs pillow first, and build_deb.sh has a preflight check; the build passed here. (c) httptools/uvloop are no longer pulled in on macOS 10.15 (verified with pip download plus the minos scan)."
+}

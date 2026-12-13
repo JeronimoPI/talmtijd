@@ -29,6 +29,7 @@ $R = "deploy/desktop/requirements"
 python -m pip install --disable-pip-version-check --only-binary=:all: -r $R/runtime.txt -r $R/build.txt -c $R/constraints.txt
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 python -m pip check
+if ($LASTEXITCODE -ne 0) { throw "pip check: dependency conflict" }
 
 Write-Host "3/4 hidapi.dll for Stream Deck"
 New-Item -ItemType Directory -Force -Path deploy/desktop/lib | Out-Null

@@ -122,3 +122,8 @@ Watchdog, herstarten op afstand via lokale agent, updates met rollback, geluid e
 - LIVE (orange button in Master header): this window shows the countdown fullscreen with the "Lokaal Master-scherm" profile (or any chosen profile). It is not a registered display and is not counted.
 - Exit: ESC, own key, Stream Deck action "LIVE uit/wissel", hidden tap (3× top-left corner, can be turned off), or remotely (admin) via Instellingen → Lokaal scherm / `POST /api/local-display/live {"mode":"on|off|toggle"}`.
 - LIVE only changes the local view; timer, displays, Stream Deck, registry keep running.
+
+## Reproducible builds
+- Frontend: `deploy/locks/frontend-yarn-lock.txt` is the committed lockfile (copied to `frontend/yarn.lock` by `deploy/desktop/lockfile.sh`; builds use `--frozen-lockfile` and fail on mismatch). After changing frontend dependencies: `cp frontend/yarn.lock deploy/locks/frontend-yarn-lock.txt`.
+- Python: `deploy/desktop/requirements/runtime.txt` (app), `build.txt` (PyInstaller), `constraints.txt` (every exact version). macOS wheels are selected for the minimum macOS (Intel 10.15, Apple Silicon 11.0). HTTP runs on h11 (no httptools/uvloop).
+- macOS uses the python.org 3.11.9 universal2 Python (macOS 10.9+) so the bundled interpreter does not raise the minimum macOS.
